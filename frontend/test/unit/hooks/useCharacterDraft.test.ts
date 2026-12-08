@@ -1,5 +1,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
+import i18next from 'i18next';
+import { I18nextProvider, initReactI18next } from 'react-i18next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import en from '@/i18n/en.json';
+import pl from '@/i18n/pl.json';
 import { useCharacterDraft, DRAFT_STORAGE_KEY } from '@/hooks/useCharacterDraft';
 import * as draftApi from '@/api/draft';
 import { ensureAnonymousSession } from '@/auth';
@@ -356,5 +361,49 @@ describe('useCharacterDraft', () => {
     expect(result.current.phase).toBe('class-gate');
     expect(result.current.draft).toBeNull();
     expect(sessionStorage.getItem(DRAFT_STORAGE_KEY)).toBeNull();
+  });
+
+  it('translates draft API and unavailable-class errors through i18next (RPG-393)', async () => {
+    const instance = i18next.createInstance();
+    await instance.use(initReactI18next).init({
+      lng: 'pl',
+      fallbackLng: 'en',
+      resources: {
+        en: { translation: en },
+        pl: { translation: pl },
+      },
+      interpolation: { escapeValue: false },
+    });
+
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(I18nextProvider, { i18n: instance }, children);
+
+    const { result } = renderHook(() => useCharacterDraft('pl'), { wrapper });
+
+    vi.mocked(draftApi.createDraft).mockRejectedValueOnce(new Error('network down'));
+    await act(() => result.current.start({ classId: 1 }));
+    expect(result.current.error).toBe(pl.errors.network);
+
+    await act(() => result.current.start({ classId: 1 }));
+    vi.mocked(draftApi.rerollDraftSection).mockRejectedValueOnce(
+      Object.assign(new Error('server error'), { status: 500 }),
+    );
+    await act(() => result.current.reroll('gear'));
+    expect(result.current.error).toBe(pl.errors.unexpected);
+
+    vi.mocked(draftApi.rerollDraftSection).mockRejectedValueOnce(
+      Object.assign(new Error('removed'), { status: 409, code: 'CLASS_NOT_AVAILABLE' }),
+    );
+    await act(() => result.current.reroll('gear'));
+    expect(result.current.phase).toBe('class-gate');
+    expect(result.current.error).toBe(pl.create.errors.classUnavailable);
+
+    await act(() => result.current.start({ classId: 1 }));
+    vi.mocked(draftApi.confirmDraft).mockRejectedValueOnce(
+      Object.assign(new Error('removed'), { status: 409, code: 'CLASSLESS_NOT_AVAILABLE' }),
+    );
+    await act(() => result.current.confirm());
+    expect(result.current.phase).toBe('class-gate');
+    expect(result.current.error).toBe(pl.create.errors.classUnavailable);
   });
 });
