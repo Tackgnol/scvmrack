@@ -25,24 +25,38 @@ const abilityCardStyle = (index: number, isRulesText: boolean) => ({
   transform: index % 2 === 0 ? 'rotate(-0.25deg)' : 'rotate(0.22deg)',
 });
 
-const abilityTitleStyle = (isRulesText: boolean) => ({
-  display: isRulesText ? 'block' : 'inline-block',
-  bgcolor: isRulesText ? 'transparent' : morkBorgColors.black,
-  color: isRulesText ? morkBorgColors.black : morkBorgColors.yellow,
-  border: isRulesText ? 0 : `2px solid ${morkBorgColors.black}`,
-  fontFamily: isRulesText
-    ? '"Alegreya", Georgia, serif'
-    : '"Bebas Neue", sans-serif',
-  fontSize: isRulesText
-    ? { xs: '1rem', sm: '1.05rem' }
-    : { xs: '1.35rem', sm: '1.5rem' },
-  fontWeight: isRulesText ? 700 : 400,
-  letterSpacing: isRulesText ? 0 : '0.04em',
-  lineHeight: isRulesText ? 1.3 : 1,
-  textTransform: isRulesText ? 'none' : 'uppercase',
-  px: isRulesText ? 0 : 0.8,
-  py: isRulesText ? 0 : 0.5,
-});
+const rulesTextTitleStyle = {
+  display: 'block',
+  bgcolor: 'transparent',
+  color: morkBorgColors.black,
+  border: 0,
+  fontFamily: '"Alegreya", Georgia, serif',
+  fontSize: { xs: '1rem', sm: '1.05rem' },
+  fontWeight: 700,
+  letterSpacing: 0,
+  lineHeight: 1.3,
+  textTransform: 'none',
+  px: 0,
+  py: 0,
+} as const;
+
+const titledHeadingStyle = {
+  display: 'inline-block',
+  bgcolor: morkBorgColors.black,
+  color: morkBorgColors.yellow,
+  border: `2px solid ${morkBorgColors.black}`,
+  fontFamily: '"Bebas Neue", sans-serif',
+  fontSize: { xs: '1.35rem', sm: '1.5rem' },
+  fontWeight: 400,
+  letterSpacing: '0.04em',
+  lineHeight: 1,
+  textTransform: 'uppercase',
+  px: 0.8,
+  py: 0.5,
+} as const;
+
+const abilityTitleStyle = (isRulesText: boolean) =>
+  isRulesText ? rulesTextTitleStyle : titledHeadingStyle;
 
 export function DraftAbilitiesSection({
   preview,
