@@ -6,7 +6,7 @@ const hydrateCalls: Array<{ row: Record<string, unknown>; locale: string }> = []
 type Scope = { classIds: number[]; acceptedClassIds: number[]; classlessEnabled: boolean; party: null | { id: string; ownerUserId: string } };
 const allowAll = (): Scope => ({ classIds: [1, 2, 3, 4, 5, 6], acceptedClassIds: [1, 2, 3, 4, 5, 6], classlessEnabled: true, party: null });
 let scope: Scope | { gone: true } = allowAll();
-const scopeCalls: Array<string | null | undefined> = [];
+const scopeCalls: Array<{ kind: string; inviteToken?: string; obrRoomId?: string }> = [];
 let listClassesResult: Array<{ id: number; name: string | null; description: string | null }> = [];
 const listedIds: number[][] = [];
 let buildError: unknown = null;
@@ -114,8 +114,17 @@ mock.module('../../src/repositories/character-repository.js', {
 
 mock.module('../../src/services/party-class-pool-service.js', {
   namedExports: {
-    resolvePartyClassPool: async (token: string | null | undefined) => {
-      scopeCalls.push(token);
+    classPoolScopeFromQuery: (inviteToken?: string | null, obrRoomId?: string | null) => {
+      if (inviteToken) {
+        return { kind: 'invite', inviteToken };
+      }
+      if (obrRoomId) {
+        return { kind: 'obrRoom', obrRoomId };
+      }
+      return { kind: 'book' };
+    },
+    resolvePartyClassPool: async (scopeArg: { kind: string; inviteToken?: string; obrRoomId?: string }) => {
+      scopeCalls.push(scopeArg);
       if ('gone' in scope) {
         return {
           ok: false,
@@ -208,7 +217,7 @@ test('createDraft resolves the invite to its pool and rejects classless when the
     locale: 'en',
   });
 
-  assert.deepEqual(scopeCalls, ['invite-1']);
+  assert.deepEqual(scopeCalls, [{ kind: 'invite', inviteToken: 'invite-1' }]);
   assert.equal(result.ok, false);
   if (!result.ok) {
     assert.equal(result.error.code, 'CLASSLESS_NOT_AVAILABLE');
@@ -430,7 +439,7 @@ test('listClasses lists the classes of the scope behind the invite', async () =>
   if (result.ok) {
     assert.deepEqual(result.value, { classes: listClassesResult, classlessEnabled: false });
   }
-  assert.deepEqual(scopeCalls, ['invite-1']);
+  assert.deepEqual(scopeCalls, [{ kind: 'invite', inviteToken: 'invite-1' }]);
   assert.deepEqual(listedIds, [[1, 7]]);
 });
 

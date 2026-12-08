@@ -92,9 +92,11 @@ mock.module('../../src/repositories/class-pool-repository.js', {
   },
 });
 
-const { createPartyClassPoolService, resolvePartyClassPool } = await import(
-  '../../src/services/party-class-pool-service.js'
-);
+const {
+  classPoolScopeFromQuery,
+  createPartyClassPoolService,
+  resolvePartyClassPool,
+} = await import('../../src/services/party-class-pool-service.js');
 const service = () => createPartyClassPoolService({ error: () => {} });
 const gm = (id: string) => ({ user: { id, isAnonymous: false }, session: { id: `s-${id}` } }) as never;
 const poolRow = (id: number, overrides: Record<string, unknown> = {}) => ({
@@ -114,17 +116,29 @@ const poolRow = (id: number, overrides: Record<string, unknown> = {}) => ({
 });
 
 
+test('classPoolScopeFromQuery gives invite precedence over obrRoom and defaults to book', () => {
+  assert.deepEqual(classPoolScopeFromQuery(undefined, undefined), { kind: 'book' });
+  assert.deepEqual(classPoolScopeFromQuery(null, 'obr-room-1'), {
+    kind: 'obrRoom',
+    obrRoomId: 'obr-room-1',
+  });
+  assert.deepEqual(classPoolScopeFromQuery('invite-1', 'obr-room-1'), {
+    kind: 'invite',
+    inviteToken: 'invite-1',
+  });
+});
+
 test('without an invite only Book Classes are allowed, and classless is on', async () => {
   state.bookRows = [book(2), book(1), book(3, { takenDownAt: new Date() })];
 
-  assert.deepEqual(await resolvePartyClassPool(undefined), {
+  assert.deepEqual(await resolvePartyClassPool({ kind: 'book' }), {
     ok: true,
     value: { classIds: [1, 2], acceptedClassIds: [1, 2], classlessEnabled: true, party: null },
   });
 });
 
 test('an invite that no longer resolves is gone', async () => {
-  const result = await resolvePartyClassPool('rotated-token');
+  const result = await resolvePartyClassPool({ kind: 'invite', inviteToken: 'rotated-token' });
 
   assert.equal(result.ok, false);
   if (!result.ok) {
@@ -158,7 +172,7 @@ test("an invite rolls from its party's pool: the latest rollable version, while 
     book(50, { lineageId: 'archived', source: 'user', status: 'archived', ownerUserId: 'gm-1' }),
   ];
 
-  const result = await resolvePartyClassPool('invite-token');
+  const result = await resolvePartyClassPool({ kind: 'invite', inviteToken: 'invite-token' });
 
   assert.deepEqual(result, {
     ok: true,
@@ -181,7 +195,7 @@ test('an Owlbear room rolls from its attached party pool without exposing an inv
   };
   state.poolRows = [book(1)];
 
-  assert.deepEqual(await resolvePartyClassPool(undefined, 'obr-room-1'), {
+  assert.deepEqual(await resolvePartyClassPool({ kind: 'obrRoom', obrRoomId: 'obr-room-1' }), {
     ok: true,
     value: {
       classIds: [1],
@@ -191,6 +205,21 @@ test('an Owlbear room rolls from its attached party pool without exposing an inv
     },
   });
   assert.deepEqual(state.roomLookups, ['obr-room-1']);
+});
+
+test('an Owlbear room without an attached party falls back to Book Classes', async () => {
+  state.bookRows = [book(1), book(2)];
+
+  assert.deepEqual(await resolvePartyClassPool({ kind: 'obrRoom', obrRoomId: 'unattached-room' }), {
+    ok: true,
+    value: {
+      classIds: [1, 2],
+      acceptedClassIds: [1, 2],
+      classlessEnabled: true,
+      party: null,
+    },
+  });
+  assert.deepEqual(state.roomLookups, ['unattached-room']);
 });
 function resetPool(): void {
   state.view = {

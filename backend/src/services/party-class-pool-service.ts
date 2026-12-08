@@ -24,30 +24,61 @@ export type PartyClassPool = {
   party: { id: string; ownerUserId: string } | null;
 };
 
-/** Resolves an invite token, an Owlbear room, or neither to the pool a roll may use. A dead token is 410. */
-export async function resolvePartyClassPool(
-  inviteToken: string | null | undefined,
-  obrRoomId?: string | null
-): Promise<ServiceResult<PartyClassPool>> {
-  const party = inviteToken
-    ? await classPoolRepository.findPool({ inviteToken })
-    : obrRoomId
-      ? await classPoolRepository.findPool({ obrRoomId })
-      : null;
+export type ClassPoolScope =
+  | { kind: 'book' }
+  | { kind: 'invite'; inviteToken: string }
+  | { kind: 'obrRoom'; obrRoomId: string };
 
-  if (inviteToken && !party) {
-    return fail(apiError(410, 'PARTY_INVITE_INVALID', 'This invite link is no longer valid'));
+/** Maps route query parameters to an explicit class-pool scope. An invite takes precedence over an Owlbear room. */
+export function classPoolScopeFromQuery(
+  inviteToken?: string | null,
+  obrRoomId?: string | null
+): ClassPoolScope {
+  if (inviteToken) {
+    return { kind: 'invite', inviteToken };
   }
-  if (!party) {
-    const rows = await classPoolRepository.findBookClassRows();
-    return ok({ ...rollable(rows, null), classlessEnabled: true, party: null });
+  if (obrRoomId) {
+    return { kind: 'obrRoom', obrRoomId };
   }
+  return { kind: 'book' };
+}
+
+async function bookClassPool(): Promise<PartyClassPool> {
+  const rows = await classPoolRepository.findBookClassRows();
+  return { ...rollable(rows, null), classlessEnabled: true, party: null };
+}
+
+async function attachedPartyPool(party: PartyPoolRow): Promise<PartyClassPool> {
   const rows = await classPoolRepository.findClassRowsByLineage(party.poolLineageIds);
-  return ok({
+  return {
     ...rollable(rows, party.ownerUserId),
     classlessEnabled: party.classlessEnabled,
     party: { id: party.id, ownerUserId: party.ownerUserId },
-  });
+  };
+}
+
+/** Resolves an explicit pool scope (book, party invite, or Owlbear room) to the rollable pool. A dead invite is 410. */
+export async function resolvePartyClassPool(
+  scope: ClassPoolScope
+): Promise<ServiceResult<PartyClassPool>> {
+  switch (scope.kind) {
+    case 'book':
+      return ok(await bookClassPool());
+    case 'invite': {
+      const party = await classPoolRepository.findPool({ inviteToken: scope.inviteToken });
+      if (!party) {
+        return fail(apiError(410, 'PARTY_INVITE_INVALID', 'This invite link is no longer valid'));
+      }
+      return ok(await attachedPartyPool(party));
+    }
+    case 'obrRoom': {
+      const party = await classPoolRepository.findPool({ obrRoomId: scope.obrRoomId });
+      if (!party) {
+        return ok(await bookClassPool());
+      }
+      return ok(await attachedPartyPool(party));
+    }
+  }
 }
 
 /** The lineages a new party's pool starts with: every Book Class. */
