@@ -568,6 +568,28 @@ test('an invite destination ignores Owlbear room/player query parameters', async
   assert.equal(state.seatCalls[0]?.obrBinding, undefined);
 });
 
+test('a linked room without an Owlbear player requires a draft and writes nothing on blind roll', async () => {
+  state.scope = partyScope();
+
+  const result = await service().generate({
+    session: session('user-1'),
+    obrRoomId: 'obr-room-1',
+    classId: 7,
+    locale: 'en',
+  });
+
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.error.statusCode, 400);
+    assert.equal(result.error.code, 'DRAFT_REQUIRED');
+  }
+  assert.deepEqual(state.scopeCalls, [{ kind: 'obrRoom', obrRoomId: 'obr-room-1' }]);
+  assert.deepEqual(state.generateCalls, []);
+  assert.deepEqual(state.memberCalls, []);
+  assert.deepEqual(state.seatCalls, []);
+  assert.deepEqual(state.roomCreateCalls, []);
+});
+
 test('a guest room roll replaces the old scvm inside the party transaction', async () => {
   state.scope = partyScope();
 

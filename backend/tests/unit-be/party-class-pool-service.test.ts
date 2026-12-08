@@ -147,6 +147,18 @@ test('an invite that no longer resolves is gone', async () => {
   }
 });
 
+test('a dead invite combined with an Owlbear room returns 410 without looking up the room', async () => {
+  const scope = classPoolScopeFromQuery('rotated-token', 'obr-room-1');
+  const result = await resolvePartyClassPool(scope);
+
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.error.statusCode, 410);
+    assert.equal(result.error.code, 'PARTY_INVITE_INVALID');
+  }
+  assert.deepEqual(state.roomLookups, []);
+});
+
 test("an invite rolls from its party's pool: the latest rollable version, while drafts on an older version still confirm", async () => {
   state.party = {
     id: 'party-1',

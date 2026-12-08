@@ -99,7 +99,7 @@ type PartyTarget = { id: string; ownerUserId: string };
 export type ForgeDestination =
   | { kind: 'solo'; pool: PartyClassPool }
   | { kind: 'obrRoom'; pool: PartyClassPool; obrBinding: ObrPlayerBinding }
-  | { kind: 'partyInvite'; pool: PartyClassPool; party: PartyTarget }
+  | { kind: 'unboundParty'; pool: PartyClassPool; party: PartyTarget }
   | {
       kind: 'obrPartyRoom';
       pool: PartyClassPool;
@@ -127,7 +127,7 @@ async function resolveForgeDestination(input: {
     return ok({ kind: 'obrPartyRoom', pool, party: pool.party, obrBinding });
   }
   if (pool.party) {
-    return ok({ kind: 'partyInvite', pool, party: pool.party });
+    return ok({ kind: 'unboundParty', pool, party: pool.party });
   }
   if (obrBinding) {
     return ok({ kind: 'obrRoom', pool, obrBinding });
@@ -140,10 +140,10 @@ function validateDestinationAccess(
   userId: string,
   hasDraft: boolean
 ): ApiHttpError | null {
-  if (destination.kind === 'partyInvite' && !hasDraft) {
+  if (destination.kind === 'unboundParty' && !hasDraft) {
     return badRequest('DRAFT_REQUIRED', 'Forge a scvm to join a party');
   }
-  if (destination.kind === 'partyInvite' || destination.kind === 'obrPartyRoom') {
+  if (destination.kind === 'unboundParty' || destination.kind === 'obrPartyRoom') {
     return ownerCannotJoin(destination.party, userId);
   }
   return null;
@@ -322,7 +322,7 @@ export function createCharacterService(
             replaceUserId,
           })
         );
-      case 'partyInvite':
+      case 'unboundParty':
         return membership.takeSeat({
           partyId: destination.party.id,
           userId,
