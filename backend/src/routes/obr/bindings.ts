@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { createRoomParticipationService } from '../../services/room-participation-service.js';
 import { sendServiceError } from '../../errors.js';
 import {
@@ -10,6 +10,60 @@ import {
 } from '../../schemas/obr.js';
 import { ErrorSchema } from '../../schemas/character.js';
 import { roomRouteConfig as config } from './config.js';
+
+type BindingKind = 'player' | 'token';
+type BindingParams = { Params: { roomId: string; bindingId: string } };
+type SetBinding = BindingParams & {
+  Body: { characterId: string; playerId?: string; connectionId?: string };
+};
+
+const setBindingOptions = {
+  config,
+  schema: { params: RoomBindingParamsSchema, body: RoomBindingBodySchema },
+};
+
+const clearBindingOptions = {
+  config,
+  schema: { params: RoomBindingParamsSchema },
+};
+
+function updateBinding(
+  kind: BindingKind,
+  request: FastifyRequest<BindingParams>,
+  body?: SetBinding['Body']
+) {
+  return createRoomParticipationService(request.log).updateBinding({
+    roomId: request.params.roomId,
+    id: request.params.bindingId,
+    kind,
+    ...body,
+    session: request.appSession,
+  });
+}
+
+async function setBinding(
+  kind: BindingKind,
+  request: FastifyRequest<SetBinding>,
+  reply: FastifyReply
+) {
+  const result = await updateBinding(kind, request, request.body);
+  if (!result.ok) {
+    return sendServiceError(reply, request, result.error);
+  }
+  return result.value;
+}
+
+async function clearBinding(
+  kind: BindingKind,
+  request: FastifyRequest<BindingParams>,
+  reply: FastifyReply
+) {
+  const result = await updateBinding(kind, request);
+  if (!result.ok) {
+    return sendServiceError(reply, request, result.error);
+  }
+  return reply.code(204).send();
+}
 
 const bindings: FastifyPluginAsync = async (fastify) => {
   fastify.get<{
@@ -61,43 +115,26 @@ const bindings: FastifyPluginAsync = async (fastify) => {
       };
     }
   );
-  for (const kind of ['player', 'token'] as const) {
-    const path = `/rooms/:roomId/${kind}s/:bindingId/character`;
-    for (const method of ['PUT', 'DELETE'] as const) {
-      fastify.route<{
-        Params: { roomId: string; bindingId: string };
-        Body: {
-          characterId: string;
-          playerId?: string;
-          connectionId?: string;
-        };
-      }>({
-        method,
-        url: path,
-        config,
-        schema: {
-          params: RoomBindingParamsSchema,
-          ...(method === 'PUT' ? { body: RoomBindingBodySchema } : {}),
-        },
-        handler: async (request, reply) => {
-          const result = await createRoomParticipationService(
-            request.log
-          ).updateBinding({
-            roomId: request.params.roomId,
-            id: request.params.bindingId,
-            kind,
-            ...(request.method === 'PUT' ? request.body : {}),
-            session: request.appSession,
-          });
-          if (!result.ok) {
-            return sendServiceError(reply, request, result.error);
-          }
-          return request.method === 'DELETE'
-            ? reply.code(204).send()
-            : result.value;
-        },
-      });
-    }
-  }
+
+  fastify.put<SetBinding>(
+    '/rooms/:roomId/players/:bindingId/character',
+    setBindingOptions,
+    (request, reply) => setBinding('player', request, reply)
+  );
+  fastify.delete<BindingParams>(
+    '/rooms/:roomId/players/:bindingId/character',
+    clearBindingOptions,
+    (request, reply) => clearBinding('player', request, reply)
+  );
+  fastify.put<SetBinding>(
+    '/rooms/:roomId/tokens/:bindingId/character',
+    setBindingOptions,
+    (request, reply) => setBinding('token', request, reply)
+  );
+  fastify.delete<BindingParams>(
+    '/rooms/:roomId/tokens/:bindingId/character',
+    clearBindingOptions,
+    (request, reply) => clearBinding('token', request, reply)
+  );
 };
 export default bindings;
