@@ -47,6 +47,11 @@ export function useObrRosterCards(): ObrRosterState {
     onChanged: () => {
       void refreshQueries(queryClient, { queryKey: obrKeys.cards() });
     },
+    onRosterChanged: () => {
+      void queryClient.invalidateQueries({
+        queryKey: obrKeys.participations(),
+      });
+    },
   });
   const [removeRosterAction, setRemoveRosterAction] =
     useState<RemoveFromRosterState>(null);

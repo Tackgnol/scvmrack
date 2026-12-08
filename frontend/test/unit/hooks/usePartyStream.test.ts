@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { characterDetailKey, writeCharacter } from "@/api/characterCache";
+import { obrKeys } from "@/api/obrKeys";
 import {
   quarantineTabSession,
   confirmTabSession,
@@ -109,6 +110,48 @@ test("notifies a consumer once for stream opening, saved edits and membership ch
     }),
   );
   expect(onChanged).toHaveBeenCalledTimes(3);
+});
+
+test("calls onRosterChanged only on roster-invalidating events and never invalidates OBR keys directly", async () => {
+  const queryClient = createQueryClientMock();
+  (useQueryClient as any).mockReturnValue(queryClient);
+  const onRosterChanged = vi.fn();
+
+  renderHook(() => usePartyStream("party-1", { onRosterChanged }));
+
+  await act(async () => {
+    await calls[0].options.onopen(okResponse);
+  });
+  expect(onRosterChanged).toHaveBeenCalledTimes(1);
+
+  act(() =>
+    emit("character.updated", {
+      type: "character.updated",
+      characterId: "char-1",
+      fields: ["currentHp"],
+    }),
+  );
+  act(() =>
+    emit("character.presence", {
+      type: "character.presence",
+      characterId: "char-1",
+      connected: true,
+    }),
+  );
+  expect(onRosterChanged).toHaveBeenCalledTimes(1);
+
+  act(() =>
+    emit("character.joined", { type: "character.joined", characterId: "char-1" }),
+  );
+  act(() =>
+    emit("party.linkRotated", { type: "party.linkRotated" }),
+  );
+  act(() => emit("party.closed", { type: "party.closed" }));
+  expect(onRosterChanged).toHaveBeenCalledTimes(4);
+
+  expect(queryClient.invalidateQueries).not.toHaveBeenCalledWith({
+    queryKey: obrKeys.participations(),
+  });
 });
 
 test("quarantining a cookie-only session aborts its stream even when the bearer stays null", async () => {

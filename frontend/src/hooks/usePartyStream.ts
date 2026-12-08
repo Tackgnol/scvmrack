@@ -12,7 +12,6 @@ import {
 } from "@microsoft/fetch-event-source";
 import { markCharacterStale } from "@/api/characterCache";
 import { partyKeys } from "@/api/party";
-import { obrKeys } from "@/api/obrKeys";
 import { embeddedSessionHeaders } from "@/utils/embed";
 import {
   authHeaders,
@@ -45,6 +44,8 @@ type UsePartyStreamOptions = {
   enabled?: boolean;
   onClosed?: () => void;
   onChanged?: () => void;
+  /** Called when stream open, membership, link rotation, or close invalidates the party roster. */
+  onRosterChanged?: () => void;
   /** Called when the stream comes back after a drop, so a consumer can catch up on events it missed. */
   onReconnected?: () => void;
 };
@@ -102,9 +103,16 @@ export function usePartyStream(
     () => false,
   );
   const queryClient = useQueryClient();
-  const { enabled = true, onClosed, onChanged, onReconnected } = options;
+  const {
+    enabled = true,
+    onClosed,
+    onChanged,
+    onRosterChanged,
+    onReconnected,
+  } = options;
   const onClosedRef = useRef(onClosed);
   const onChangedRef = useRef(onChanged);
+  const onRosterChangedRef = useRef(onRosterChanged);
   const onReconnectedRef = useRef(onReconnected);
   const [status, setStatus] = useState<PartyStreamStatus>("idle");
   const [changedFieldsByCharacter, setChangedFieldsByCharacter] =
@@ -115,8 +123,9 @@ export function usePartyStream(
   useEffect(() => {
     onClosedRef.current = onClosed;
     onChangedRef.current = onChanged;
+    onRosterChangedRef.current = onRosterChanged;
     onReconnectedRef.current = onReconnected;
-  }, [onClosed, onChanged, onReconnected]);
+  }, [onClosed, onChanged, onRosterChanged, onReconnected]);
 
   const clearChangedFields = useCallback((characterId?: string) => {
     setChangedFieldsByCharacter((current) => {
@@ -147,9 +156,7 @@ export function usePartyStream(
 
     const invalidateRoster = () => {
       onChangedRef.current?.();
-      void queryClient.invalidateQueries({
-        queryKey: obrKeys.participations(),
-      });
+      onRosterChangedRef.current?.();
       void queryClient.invalidateQueries({ queryKey: partyRosterQueryKey() });
       void queryClient.invalidateQueries({
         queryKey: partyDetailQueryKey(partyId),

@@ -14,6 +14,8 @@ import {
 } from "@/api/roomParticipation";
 import { finishSceneCleanup } from "@/obr/sceneCleanup";
 import { bindRoomSelectedTokens } from "@/obr/roomTokenMetadata";
+import { obrKeys } from "@/api/obrKeys";
+import { usePartyStream } from "@/hooks/usePartyStream";
 
 vi.mock("@/obr/useObrRoomId", () => ({ useObrRoomId: () => "room" }));
 vi.mock("@/hooks/usePartyStream", () => ({ usePartyStream: vi.fn() }));
@@ -205,4 +207,19 @@ it("fails the refresh when the cards request fails instead of reporting success 
   const unsubscribe = observer.subscribe(() => undefined);
   await expect(core.onRefresh?.()).rejects.toThrow("cards unavailable");
   unsubscribe();
+});
+
+it("invalidates OBR room participations when the party stream reports a roster change (RPG-403)", async () => {
+  const { client } = roster();
+  const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+  const streamCalls = vi.mocked(usePartyStream).mock.calls;
+  const lastCall = streamCalls[streamCalls.length - 1];
+  const options = lastCall?.[1];
+  expect(options?.onRosterChanged).toBeTypeOf("function");
+
+  options?.onRosterChanged?.();
+
+  expect(invalidateSpy).toHaveBeenCalledWith({
+    queryKey: obrKeys.participations(),
+  });
 });
