@@ -10,7 +10,6 @@ import {
 type CreateMutation = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches the $api mutation surface
   mutate: (vars: any, options?: any) => void;
-  data?: { id?: string } | null;
 };
 
 type ReportUnexpectedError = (
@@ -138,7 +137,7 @@ export function useAutoCreateCharacter({
         },
         {
           onSuccess: (character: { id?: string } | undefined) => {
-            if (character?.id) {
+            if (!cancelled && character?.id) {
               setCharacterId(character.id);
             }
           },
@@ -189,14 +188,6 @@ export function useAutoCreateCharacter({
     shouldAutoCreateCharacter,
     trimmedLocale,
   ]);
-
-  // ---- Set characterId once a created character lands ----
-  useEffect(() => {
-    const character = createCharacter.data;
-    if (character?.id) {
-      setCharacterId(character.id);
-    }
-  }, [createCharacter.data, setCharacterId]);
 
   return { autoCreateFailed, setAutoCreateFailed, checkingExisting };
 }
