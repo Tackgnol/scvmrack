@@ -27,8 +27,36 @@ function resolveDatabaseUrl(): string {
   return `postgresql://${user}:${password}@${host}:${port}/${database}`;
 }
 
-const adapter = new PrismaPg({ connectionString: resolveDatabaseUrl() });
+let client: PrismaClient | null = null;
 
-export const prisma = new PrismaClient({ adapter });
+function getPrisma(): PrismaClient {
+  if (!client) {
+    const adapter = new PrismaPg({ connectionString: resolveDatabaseUrl() });
+    client = new PrismaClient({ adapter });
+  }
+  return client;
+}
+
+// Lazily instantiated on first access so importing a repository module in a
+// DI-based unit test does not require DATABASE_URL unless Prisma is actually used.
+export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    const instance = getPrisma();
+    const value = Reflect.get(instance, prop, instance);
+    return typeof value === 'function' ? value.bind(instance) : value;
+  },
+  has(_target, prop) {
+    return Reflect.has(getPrisma(), prop);
+  },
+  ownKeys() {
+    return Reflect.ownKeys(getPrisma());
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    return Reflect.getOwnPropertyDescriptor(getPrisma(), prop);
+  },
+  getPrototypeOf() {
+    return Object.getPrototypeOf(getPrisma());
+  },
+});
 
 export default prisma;
