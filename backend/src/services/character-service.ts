@@ -8,7 +8,11 @@ import {
 import { characterCreateDataFromDraft, randomCharacterCreateData } from './character-generation.js';
 import { createPartyMembership, ownerCannotJoin } from './party-membership.js';
 import { classChoiceError, pickPoolClass } from './character-class-choice.js';
-import { resolvePartyClassPool } from './party-class-pool-service.js';
+import {
+  classPoolScopeFromQuery,
+  resolvePartyClassPool,
+  type PartyClassPool,
+} from './party-class-pool-service.js';
 import { getCharacterFull } from '../lib/get-character-full.js';
 import type { CharacterSheet } from '../schemas/character.js';
 import { hydrateInventoryUses } from './inventory-uses.js';
@@ -88,6 +92,111 @@ function resolveListLocale(rawLocale: unknown, acceptLanguage: unknown): 'en' | 
   return 'en';
 }
 
+type ObrPlayerBinding = { roomId: string; playerId: string };
+type PartyTarget = { id: string; ownerUserId: string };
+
+/** Where a forged scvm lands, resolved up front so guards and persistence stay explicit. */
+export type ForgeDestination =
+  | { kind: 'solo'; pool: PartyClassPool }
+  | { kind: 'obrRoom'; pool: PartyClassPool; obrBinding: ObrPlayerBinding }
+  | { kind: 'unboundParty'; pool: PartyClassPool; party: PartyTarget }
+  | {
+      kind: 'obrPartyRoom';
+      pool: PartyClassPool;
+      party: PartyTarget;
+      obrBinding: ObrPlayerBinding;
+    };
+
+async function resolveForgeDestination(input: {
+  inviteToken?: string | null;
+  obrRoomId?: string | null;
+  obrPlayerId?: string | null;
+}): Promise<ServiceResult<ForgeDestination>> {
+  const scope = classPoolScopeFromQuery(input.inviteToken, input.obrRoomId);
+  const poolResult = await resolvePartyClassPool(scope);
+  if (!poolResult.ok) {
+    return poolResult;
+  }
+  const pool = poolResult.value;
+  const obrBinding =
+    scope.kind === 'obrRoom' && input.obrPlayerId
+      ? { roomId: scope.obrRoomId, playerId: input.obrPlayerId }
+      : undefined;
+
+  if (pool.party && obrBinding) {
+    return ok({ kind: 'obrPartyRoom', pool, party: pool.party, obrBinding });
+  }
+  if (pool.party) {
+    return ok({ kind: 'unboundParty', pool, party: pool.party });
+  }
+  if (obrBinding) {
+    return ok({ kind: 'obrRoom', pool, obrBinding });
+  }
+  return ok({ kind: 'solo', pool });
+}
+
+function validateDestinationAccess(
+  destination: ForgeDestination,
+  userId: string,
+  hasDraft: boolean
+): ApiHttpError | null {
+  if (destination.kind === 'unboundParty' && !hasDraft) {
+    return badRequest('DRAFT_REQUIRED', 'Forge a scvm to join a party');
+  }
+  if (destination.kind === 'unboundParty' || destination.kind === 'obrPartyRoom') {
+    return ownerCannotJoin(destination.party, userId);
+  }
+  return null;
+}
+
+async function buildCharacterCreateData(input: {
+  pool: PartyClassPool;
+  userId: string;
+  draft?: CharacterDraft | null;
+  classId?: number | null;
+  classless?: boolean;
+}): Promise<ServiceResult<Prisma.CharacterUncheckedCreateInput>> {
+  if (input.draft) {
+    if (
+      input.draft.classless &&
+      normalizeDropLowestAbilities(input.draft.dropLowestAbilities).length !== 2
+    ) {
+      return fail(
+        badRequest(
+          'CLASSLESS_STATS_INCOMPLETE',
+          'Choose two abilities to use the 4d6 drop-lowest result'
+        )
+      );
+    }
+    // A draft without a class rolls classless, so it needs Classless allowed.
+    const classless = input.draft.classless || input.draft.classId === null;
+    const unavailable = classChoiceError(
+      input.pool,
+      classless,
+      classless ? null : input.draft.classId
+    );
+    if (unavailable) {
+      return fail(unavailable);
+    }
+    return ok(await characterCreateDataFromDraft(input.draft, input.userId));
+  }
+
+  const roller = new Roller({ engine: new OSRandomEngine() });
+  let classId = input.classless ? null : input.classId ?? null;
+  if (classId === null && !input.classless) {
+    const picked = await pickPoolClass(input.pool, roller);
+    if (!picked.ok) {
+      return picked;
+    }
+    classId = picked.value;
+  }
+  const unavailable = classChoiceError(input.pool, input.classless === true, classId);
+  if (unavailable) {
+    return fail(unavailable);
+  }
+  return ok(await randomCharacterCreateData(classId, roller, input.userId));
+}
+
 /**
  * Inserts a scvm outside any party: bound to an Owlbear player's seat, or on its own. A guest
  * replacing their scvm in a room loses the old one in the same transaction.
@@ -95,7 +204,7 @@ function resolveListLocale(rawLocale: unknown, acceptLanguage: unknown): 'en' | 
 function insertCharacter(
   data: Prisma.CharacterUncheckedCreateInput,
   target: {
-    obrBinding?: { roomId: string; playerId: string };
+    obrBinding?: ObrPlayerBinding;
     replaceUserId?: string;
   }
 ): Promise<string> {
@@ -196,6 +305,42 @@ export function createCharacterService(
     return characterAccessDenied();
   }
 
+  async function persistForgedCharacter(
+    destination: ForgeDestination,
+    data: Prisma.CharacterUncheckedCreateInput,
+    userId: string,
+    replacingGuest: boolean
+  ): Promise<ServiceResult<string>> {
+    const replaceUserId = replacingGuest ? userId : undefined;
+    switch (destination.kind) {
+      case 'solo':
+        return ok(await insertCharacter(data, {}));
+      case 'obrRoom':
+        return ok(
+          await insertCharacter(data, {
+            obrBinding: destination.obrBinding,
+            replaceUserId,
+          })
+        );
+      case 'unboundParty':
+        return membership.takeSeat({
+          partyId: destination.party.id,
+          userId,
+          create: data,
+          obrBinding: undefined,
+          replacingGuest: replaceUserId,
+        });
+      case 'obrPartyRoom':
+        return membership.takeSeat({
+          partyId: destination.party.id,
+          userId,
+          create: data,
+          obrBinding: destination.obrBinding,
+          replacingGuest: replaceUserId,
+        });
+    }
+  }
+
   return {
     async generate(input: {
       session: AppSession;
@@ -215,21 +360,18 @@ export function createCharacterService(
       }
 
       try {
-        const pool = await resolvePartyClassPool(input.inviteToken, input.obrRoomId);
-        if (!pool.ok) {
-          return fail(pool.error);
+        const destinationResult = await resolveForgeDestination({
+          inviteToken: input.inviteToken,
+          obrRoomId: input.obrRoomId,
+          obrPlayerId: input.obrPlayerId,
+        });
+        if (!destinationResult.ok) {
+          return fail(destinationResult.error);
         }
-        const party = pool.value.party;
-        const obrBinding =
-          !input.inviteToken && input.obrRoomId && input.obrPlayerId
-            ? { roomId: input.obrRoomId, playerId: input.obrPlayerId }
-            : undefined;
-        if (party && !input.draft && !obrBinding) {
-          return fail(badRequest('DRAFT_REQUIRED', 'Forge a scvm to join a party'));
-        }
-        const ownParty = party ? ownerCannotJoin(party, userId) : null;
-        if (ownParty) {
-          return fail(ownParty);
+        const destination = destinationResult.value;
+        const accessError = validateDestinationAccess(destination, userId, Boolean(input.draft));
+        if (accessError) {
+          return fail(accessError);
         }
 
         // One scvm per guest. An anonymous session may hold only a single
@@ -249,68 +391,29 @@ export function createCharacterService(
           }
         }
 
-        let data: Prisma.CharacterUncheckedCreateInput;
-        if (input.draft) {
-          if (
-            input.draft.classless &&
-            normalizeDropLowestAbilities(input.draft.dropLowestAbilities).length !== 2
-          ) {
-            return fail(
-              badRequest(
-                'CLASSLESS_STATS_INCOMPLETE',
-                'Choose two abilities to use the 4d6 drop-lowest result'
-              )
-            );
-          }
-          // A draft without a class rolls classless, so it needs Classless allowed.
-          const classless = input.draft.classless || input.draft.classId === null;
-          const unavailable = classChoiceError(
-            pool.value,
-            classless,
-            classless ? null : input.draft.classId
-          );
-          if (unavailable) {
-            return fail(unavailable);
-          }
+        const createData = await buildCharacterCreateData({
+          pool: destination.pool,
+          userId,
+          draft: input.draft,
+          classId: input.classId,
+          classless: input.classless,
+        });
+        if (!createData.ok) {
+          return createData;
+        }
 
-          data = await characterCreateDataFromDraft(input.draft, userId);
-        } else {
-          const roller = new Roller({ engine: new OSRandomEngine() });
-          let classId = input.classless ? null : input.classId ?? null;
-          if (classId === null && !input.classless) {
-            const picked = await pickPoolClass(pool.value, roller);
-            if (!picked.ok) {
-              return picked;
-            }
-            classId = picked.value;
-          }
-          const unavailable = classChoiceError(pool.value, input.classless === true, classId);
-          if (unavailable) {
-            return fail(unavailable);
-          }
-          if (party && !obrBinding) {
-            return fail(badRequest('DRAFT_REQUIRED', 'Forge a scvm to join a party'));
-          }
-          data = await randomCharacterCreateData(classId, roller, userId);
+        const replacingGuest = isGuest && Boolean(input.replace);
+        const created = await persistForgedCharacter(
+          destination,
+          createData.value,
+          userId,
+          replacingGuest
+        );
+        if (!created.ok) {
+          return fail(created.error);
         }
-        // Inside a party or room the guest's old scvm goes in the same transaction; alone, it is pruned below.
-        const replaceUserId = isGuest && input.replace && (party || obrBinding) ? userId : undefined;
-        let characterId: string;
-        if (party) {
-          const seated = await membership.takeSeat({
-            partyId: party.id,
-            userId,
-            create: data,
-            obrBinding,
-            replacingGuest: replaceUserId,
-          });
-          if (!seated.ok) {
-            return fail(seated.error);
-          }
-          characterId = seated.value;
-        } else {
-          characterId = await insertCharacter(data, { obrBinding, replaceUserId });
-        }
+        const characterId = created.value;
+
         const character = await getCharacterFull(characterId, input.locale);
         if (!character) {
           return fail(
@@ -322,11 +425,11 @@ export function createCharacterService(
           );
         }
 
-        // Opt-in replace: now that the new scvm exists and is owned, prune the
-        // guest's prior one(s). Generate-first-then-prune mirrors the in-sheet
+        // Opt-in solo replace: now that the new scvm exists and is owned, prune
+        // the guest's prior one(s). Generate-first-then-prune mirrors the in-sheet
         // kill-and-replace and leaves no zero-scvm window — so a prune failure is
         // logged and non-blocking rather than failing an otherwise-good create.
-        if (isGuest && input.replace && !party && !obrBinding) {
+        if (destination.kind === 'solo' && replacingGuest) {
           try {
             await characterRepository.deleteOthersForUser(userId, characterId);
           } catch (err) {

@@ -29,7 +29,7 @@ const state = {
   scope: { classIds: [1, 2, 3, 4, 5, 6], acceptedClassIds: [1, 2, 3, 4, 5, 6], classlessEnabled: true, party: null } as
     | { classIds: number[]; acceptedClassIds: number[]; classlessEnabled: boolean; party: null | { id: string; ownerUserId: string } }
     | { gone: true },
-  scopeCalls: [] as Array<string | null | undefined>,
+  scopeCalls: [] as Array<{ kind: string; inviteToken?: string; obrRoomId?: string }>,
   inserts: [] as Insert[],
   partyFull: false,
   seatCalls: [] as Array<Record<string, unknown>>,
@@ -251,8 +251,17 @@ mock.module('../../src/services/party-membership.js', {
 
 mock.module('../../src/services/party-class-pool-service.js', {
   namedExports: {
-    resolvePartyClassPool: async (token: string | null | undefined) => {
-      state.scopeCalls.push(token);
+    classPoolScopeFromQuery: (inviteToken?: string | null, obrRoomId?: string | null) => {
+      if (inviteToken) {
+        return { kind: 'invite', inviteToken };
+      }
+      if (obrRoomId) {
+        return { kind: 'obrRoom', obrRoomId };
+      }
+      return { kind: 'book' };
+    },
+    resolvePartyClassPool: async (scope: { kind: string; inviteToken?: string; obrRoomId?: string }) => {
+      state.scopeCalls.push(scope);
       if ('gone' in state.scope) {
         return { ok: false, error: { statusCode: 410, code: 'PARTY_INVITE_INVALID', message: 'gone' } };
       }
@@ -446,7 +455,7 @@ test('generate with an invite creates the scvm inside its party in one step', as
   });
 
   assert.equal(result.ok, true);
-  assert.deepEqual(state.scopeCalls, ['invite-1']);
+  assert.deepEqual(state.scopeCalls, [{ kind: 'invite', inviteToken: 'invite-1' }]);
   assert.deepEqual(state.memberCalls, [
     { partyId: 'party-1', data: { fromDraft: draft, userId: 'user-1' } },
   ]);
@@ -519,6 +528,66 @@ test('a room roll without a party binds a Book Class scvm', async () => {
     data: { fromRandom: 1, userId: 'user-1' },
     obrBinding: { roomId: 'obr-room-1', playerId: 'obr-player-1' },
   }]);
+});
+
+test('a guest room roll without a party replaces the old scvm inside the room transaction', async () => {
+  const result = await service().generate({
+    session: guestSession('guest-1'),
+    obrRoomId: 'obr-room-1',
+    obrPlayerId: 'obr-player-1',
+    classId: 1,
+    replace: true,
+    locale: 'en',
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(state.scopeCalls, [{ kind: 'obrRoom', obrRoomId: 'obr-room-1' }]);
+  assert.deepEqual(state.roomCreateCalls, [{
+    data: { fromRandom: 1, userId: 'guest-1' },
+    obrBinding: { roomId: 'obr-room-1', playerId: 'obr-player-1' },
+    replaceUserId: 'guest-1',
+  }]);
+  assert.deepEqual(state.deleteOthersCalls, []);
+});
+
+test('an invite destination ignores Owlbear room/player query parameters', async () => {
+  state.scope = partyScope();
+  const draft = { classId: 7, classless: false, seeds: randomSectionSeeds() };
+
+  const result = await service().generate({
+    session: session('user-1'),
+    inviteToken: 'invite-1',
+    obrRoomId: 'obr-room-1',
+    obrPlayerId: 'obr-player-1',
+    draft,
+    locale: 'en',
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(state.scopeCalls, [{ kind: 'invite', inviteToken: 'invite-1' }]);
+  assert.equal(state.seatCalls[0]?.obrBinding, undefined);
+});
+
+test('a linked room without an Owlbear player requires a draft and writes nothing on blind roll', async () => {
+  state.scope = partyScope();
+
+  const result = await service().generate({
+    session: session('user-1'),
+    obrRoomId: 'obr-room-1',
+    classId: 7,
+    locale: 'en',
+  });
+
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.error.statusCode, 400);
+    assert.equal(result.error.code, 'DRAFT_REQUIRED');
+  }
+  assert.deepEqual(state.scopeCalls, [{ kind: 'obrRoom', obrRoomId: 'obr-room-1' }]);
+  assert.deepEqual(state.generateCalls, []);
+  assert.deepEqual(state.memberCalls, []);
+  assert.deepEqual(state.seatCalls, []);
+  assert.deepEqual(state.roomCreateCalls, []);
 });
 
 test('a guest room roll replaces the old scvm inside the party transaction', async () => {
