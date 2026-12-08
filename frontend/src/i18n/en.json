@@ -374,6 +374,13 @@
     "confirm": "Create this wretch",
     "confirming": "Creating...",
     "entry": "Forge a Scvm",
+    "errors": {
+      "classUnavailable": "That class is no longer available here. Pick again from the classes on offer.",
+      "roll": "Failed to roll a draft",
+      "reroll": "Failed to re-roll",
+      "chooseStats": "Failed to choose stat rolls",
+      "confirm": "Failed to create character"
+    },
     "forgedBody": "Your wretch is forged and saved.",
     "forgedDismiss": "Dismiss",
     "forgedTitle": "{{name}} joins the rack",
