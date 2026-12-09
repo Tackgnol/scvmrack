@@ -33,6 +33,25 @@ async function goToSheet(partyId: string, characterId: string) {
   appHistory.flush();
 }
 
+type JoinRowState =
+  | { kind: 'in-this-warband' }
+  | { kind: 'in-another-party'; currentPartyId: string }
+  | { kind: 'ready-to-join' };
+
+/** The three mutually exclusive outcomes a character row can show on the Join page. */
+function joinRowStateFor(
+  character: { partyId?: string | null },
+  invitePartyId: string
+): JoinRowState {
+  if (character.partyId === invitePartyId) {
+    return { kind: 'in-this-warband' };
+  }
+  if (character.partyId) {
+    return { kind: 'in-another-party', currentPartyId: character.partyId };
+  }
+  return { kind: 'ready-to-join' };
+}
+
 const Page = styled(Box)({
   paddingTop: 16,
   paddingBottom: 16,
@@ -260,55 +279,72 @@ export function JoinPartyPage() {
               {characters.map((character) => {
                 const characterName =
                   character.name || t('character.unnamedWretch', 'Unnamed wretch');
-                const isInInviteWarband = character.partyId === invite.id;
+                const state = joinRowStateFor(character, invite.id);
 
-                return (
-                  <CharacterRow key={character.id}>
-                    <Box>
-                      <Name>{characterName}</Name>
-                      <Meta>
-                        {isInInviteWarband
-                          ? t(
+                switch (state.kind) {
+                  case 'in-this-warband':
+                    return (
+                      <CharacterRow key={character.id}>
+                        <Box>
+                          <Name>{characterName}</Name>
+                          <Meta>
+                            {t(
                               'party.alreadyInThisWarband',
                               '{{name}} is already in this warband',
                               { name: characterName }
-                            )
-                          : character.partyId
-                            ? t('party.alreadyInParty', 'Already in a party')
-                            : t('party.readyToJoin', 'Ready to join')}
-                      </Meta>
-                    </Box>
-                    {isInInviteWarband ? (
-                      <JoinButton
-                        onClick={() =>
-                          void goToSheet(invite.id, character.id)
-                        }
-                      >
-                        {t('party.goToSheet', 'Go to sheet')}
-                      </JoinButton>
-                    ) : character.partyId ? (
-                      <JoinButton
-                        disabled={leaveMutation.isPending}
-                        onClick={() =>
-                          void handleLeave(character.partyId!, character.id)
-                        }
-                      >
-                        {leaveMutation.isPending
-                          ? t('party.leaving', 'Leaving...')
-                          : t('party.leaveParty', 'Leave party')}
-                      </JoinButton>
-                    ) : (
-                      <JoinButton
-                        disabled={joinMutation.isPending}
-                        onClick={() => void handleJoin(character.id)}
-                      >
-                        {joinMutation.isPending
-                          ? t('party.joining', 'Joining...')
-                          : t('party.joinCta', 'Join party')}
-                      </JoinButton>
-                    )}
-                  </CharacterRow>
-                );
+                            )}
+                          </Meta>
+                        </Box>
+                        <JoinButton
+                          onClick={() =>
+                            void goToSheet(invite.id, character.id)
+                          }
+                        >
+                          {t('party.goToSheet', 'Go to sheet')}
+                        </JoinButton>
+                      </CharacterRow>
+                    );
+                  case 'in-another-party':
+                    return (
+                      <CharacterRow key={character.id}>
+                        <Box>
+                          <Name>{characterName}</Name>
+                          <Meta>
+                            {t('party.alreadyInParty', 'Already in a party')}
+                          </Meta>
+                        </Box>
+                        <JoinButton
+                          disabled={leaveMutation.isPending}
+                          onClick={() =>
+                            void handleLeave(state.currentPartyId, character.id)
+                          }
+                        >
+                          {leaveMutation.isPending
+                            ? t('party.leaving', 'Leaving...')
+                            : t('party.leaveParty', 'Leave party')}
+                        </JoinButton>
+                      </CharacterRow>
+                    );
+                  case 'ready-to-join':
+                    return (
+                      <CharacterRow key={character.id}>
+                        <Box>
+                          <Name>{characterName}</Name>
+                          <Meta>
+                            {t('party.readyToJoin', 'Ready to join')}
+                          </Meta>
+                        </Box>
+                        <JoinButton
+                          disabled={joinMutation.isPending}
+                          onClick={() => void handleJoin(character.id)}
+                        >
+                          {joinMutation.isPending
+                            ? t('party.joining', 'Joining...')
+                            : t('party.joinCta', 'Join party')}
+                        </JoinButton>
+                      </CharacterRow>
+                    );
+                }
               })}
             </CharacterList>
           )}
