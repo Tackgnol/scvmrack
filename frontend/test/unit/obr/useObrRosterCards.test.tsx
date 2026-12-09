@@ -223,3 +223,30 @@ it("invalidates OBR room participations when the party stream reports a roster c
     queryKey: obrKeys.participations(),
   });
 });
+
+it("refetches room participation on reopen under the 5-minute staleTime default even when cached canManage is false (RPG-403)", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 5 * 60 * 1000 } },
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+
+  vi.mocked(fetchRoomParticipation)
+    .mockResolvedValueOnce({ ...empty, partyId: "party-1", canManage: false })
+    .mockResolvedValueOnce({
+      ...empty,
+      partyId: "party-1",
+      canManage: true,
+      memberIds: ["scvm-2"],
+    });
+
+  const firstMount = renderHook(() => useObrRosterCards(), { wrapper });
+  await waitFor(() => expect(fetchRoomParticipation).toHaveBeenCalledTimes(1));
+  expect(firstMount.result.current.canManage).toBe(false);
+  firstMount.unmount();
+
+  const reopened = renderHook(() => useObrRosterCards(), { wrapper });
+  await waitFor(() => expect(fetchRoomParticipation).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(reopened.result.current.canManage).toBe(true));
+});

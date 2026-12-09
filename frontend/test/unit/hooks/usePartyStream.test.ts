@@ -112,7 +112,7 @@ test("notifies a consumer once for stream opening, saved edits and membership ch
   expect(onChanged).toHaveBeenCalledTimes(3);
 });
 
-test("calls onRosterChanged only on roster-invalidating events and never invalidates OBR keys directly", async () => {
+test("calls onRosterChanged on open, reconnect, membership, link rotation, and close without invalidating OBR keys", async () => {
   const queryClient = createQueryClientMock();
   (useQueryClient as any).mockReturnValue(queryClient);
   const onRosterChanged = vi.fn();
@@ -123,6 +123,12 @@ test("calls onRosterChanged only on roster-invalidating events and never invalid
     await calls[0].options.onopen(okResponse);
   });
   expect(onRosterChanged).toHaveBeenCalledTimes(1);
+
+  act(() => calls[0].options.onerror(new Error("network")));
+  await act(async () => {
+    await calls[0].options.onopen(okResponse);
+  });
+  expect(onRosterChanged).toHaveBeenCalledTimes(2);
 
   act(() =>
     emit("character.updated", {
@@ -138,16 +144,22 @@ test("calls onRosterChanged only on roster-invalidating events and never invalid
       connected: true,
     }),
   );
-  expect(onRosterChanged).toHaveBeenCalledTimes(1);
+  expect(onRosterChanged).toHaveBeenCalledTimes(2);
 
   act(() =>
     emit("character.joined", { type: "character.joined", characterId: "char-1" }),
   );
   act(() =>
+    emit("character.left", { type: "character.left", characterId: "char-1" }),
+  );
+  act(() =>
+    emit("character.kicked", { type: "character.kicked", characterId: "char-1" }),
+  );
+  act(() =>
     emit("party.linkRotated", { type: "party.linkRotated" }),
   );
   act(() => emit("party.closed", { type: "party.closed" }));
-  expect(onRosterChanged).toHaveBeenCalledTimes(4);
+  expect(onRosterChanged).toHaveBeenCalledTimes(7);
 
   expect(queryClient.invalidateQueries).not.toHaveBeenCalledWith({
     queryKey: obrKeys.participations(),
