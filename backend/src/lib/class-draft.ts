@@ -138,22 +138,42 @@ export function blankClassItem(type: ClassItemType): ClassItemDraft {
   };
 }
 
-/** What stops a draft from saving, as sentences a GM reads. Ranges and caps are the route schema's job. */
-export function classDraftProblems(draft: ClassDraft): string[] {
+function missingTextProblems(
+  value: Localized,
+  where: string,
+  languages: readonly SupportedLocale[]
+): string[] {
+  return languages
+    .filter((language) => !value[language]?.trim())
+    .map((language) => `${LANGUAGE_NAMES[language]} missing: ${where}`);
+}
+
+function identityProblems(draft: ClassDraft): string[] {
+  return [
+    ...missingTextProblems(draft.name, 'class name', draft.languages),
+    ...missingTextProblems(
+      draft.description,
+      'class description',
+      draft.languages
+    ),
+  ];
+}
+
+function originProblems(draft: ClassDraft): string[] {
   const problems: string[] = [];
-  const text = (value: Localized, where: string) => {
-    for (const language of draft.languages) {
-      if (!value[language]?.trim()) {
-        problems.push(`${LANGUAGE_NAMES[language]} missing: ${where}`);
-      }
-    }
-  };
-  text(draft.name, 'class name');
-  text(draft.description, 'class description');
-  draft.origins.forEach((origin, i) => text(origin, `origin ${i + 1}`));
+  draft.origins.forEach((origin, i) => {
+    problems.push(
+      ...missingTextProblems(origin, `origin ${i + 1}`, draft.languages)
+    );
+  });
   if (draft.origins.length === 0) {
     problems.push('Add at least one origin');
   }
+  return problems;
+}
+
+function statProblems(draft: ClassDraft): string[] {
+  const problems: string[] = [];
   for (const stat of ABILITY_STATS) {
     const dice = draft.stats[stat];
     if (dice.dropLowest && dice.count < 2) {
@@ -162,18 +182,43 @@ export function classDraftProblems(draft: ClassDraft): string[] {
       );
     }
   }
+  return problems;
+}
+
+function abilityProblems(draft: ClassDraft): string[] {
+  const problems: string[] = [];
   draft.abilities.forEach((ability, i) => {
-    text(ability.name, `ability ${i + 1} name`);
-    text(ability.text, `ability ${i + 1} rules text`);
-    const seen = new Set<string>();
+    problems.push(
+      ...missingTextProblems(
+        ability.name,
+        `ability ${i + 1} name`,
+        draft.languages
+      )
+    );
+    problems.push(
+      ...missingTextProblems(
+        ability.text,
+        `ability ${i + 1} rules text`,
+        draft.languages
+      )
+    );
     if (ability.table) {
       if (ability.table.rows.length !== ability.table.die) {
-        problems.push(`Ability “${ability.name[draft.languages[0]] || i + 1}” needs ${ability.table.die} table rows`);
+        problems.push(
+          `Ability “${ability.name[draft.languages[0]] || i + 1}” needs ${ability.table.die} table rows`
+        );
       }
-      ability.table.rows.forEach((row, roll) =>
-        text(row.text, `ability ${i + 1} table row ${roll + 1}`)
-      );
+      ability.table.rows.forEach((row, roll) => {
+        problems.push(
+          ...missingTextProblems(
+            row.text,
+            `ability ${i + 1} table row ${roll + 1}`,
+            draft.languages
+          )
+        );
+      });
     }
+    const seen = new Set<string>();
     for (const modifier of ability.modifiers) {
       const id = JSON.stringify([
         modifier.statistic,
@@ -191,10 +236,21 @@ export function classDraftProblems(draft: ClassDraft): string[] {
       seen.add(id);
     }
   });
+  return problems;
+}
+
+/**
+ * Catches two related item-grant failures together so the `grants` Map stays
+ * internal: abilities that grant an item in the wrong slot or a non-existent
+ * reference, and Class Items that no ability grants (or that more than one does).
+ */
+function itemGrantProblems(draft: ClassDraft): string[] {
+  const problems: string[] = [];
   const items = new Map(draft.items.map((item) => [item.ref, item]));
   const grants = new Map<string, number>();
   const nameOf = (value: Localized, fallback: string) =>
     value[draft.languages[0]]?.trim() || fallback;
+
   const seenItemRefs = new Set<string>();
   for (const item of draft.items) {
     if (seenItemRefs.has(item.ref)) {
@@ -207,6 +263,7 @@ export function classDraftProblems(draft: ClassDraft): string[] {
     }
     seenItemRefs.add(item.ref);
   }
+
   draft.abilities.forEach((ability, i) => {
     const who = nameOf(ability.name, `ability ${i + 1}`);
     for (const [slot, ref] of [
@@ -239,14 +296,23 @@ export function classDraftProblems(draft: ClassDraft): string[] {
       }
       const item = items.get(row.itemRef);
       if (!item) {
-        problems.push(`Ability “${who}” table row ${roll + 1} grants an item that is not in this class`);
+        problems.push(
+          `Ability “${who}” table row ${roll + 1} grants an item that is not in this class`
+        );
       } else {
         grants.set(row.itemRef, (grants.get(row.itemRef) ?? 0) + 1);
       }
     }
   });
+
   draft.items.forEach((item, i) => {
-    text(item.name, `Class Item ${i + 1} name`);
+    problems.push(
+      ...missingTextProblems(
+        item.name,
+        `Class Item ${i + 1} name`,
+        draft.languages
+      )
+    );
     const what = nameOf(item.name, `${i + 1}`);
     const count = grants.get(item.ref) ?? 0;
     if (count === 0) {
@@ -256,6 +322,12 @@ export function classDraftProblems(draft: ClassDraft): string[] {
       problems.push(`Class Item “${what}” is granted by more than one ability`);
     }
   });
+
+  return problems;
+}
+
+function poolProblems(draft: ClassDraft): string[] {
+  const problems: string[] = [];
   const pool = draft.abilities.filter((a) => a.random).length;
   if (draft.randomAbilityCount > pool) {
     problems.push(
@@ -271,6 +343,18 @@ export function classDraftProblems(draft: ClassDraft): string[] {
     );
   }
   return problems;
+}
+
+/** What stops a draft from saving, as sentences a GM reads. Ranges and caps are the route schema's job. */
+export function classDraftProblems(draft: ClassDraft): string[] {
+  return [
+    ...identityProblems(draft),
+    ...originProblems(draft),
+    ...statProblems(draft),
+    ...abilityProblems(draft),
+    ...itemGrantProblems(draft),
+    ...poolProblems(draft),
+  ];
 }
 
 /** The generator's view of a draft. Origins and abilities are their text in `language`, standing in for keys. */
