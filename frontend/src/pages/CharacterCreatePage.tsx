@@ -1,24 +1,29 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { STANDALONE_CREATION_SCOPE, type CreationScope } from '@/api/creationScope';
 import { Seo } from '@/seo/Seo';
 import { ForgeFlow } from '@/components/organisms/character-create/ForgeFlow';
 import { useCharacter } from '@/CharacterContext/CharacterContext';
 import type { CharacterResponse } from '@/hooks/models';
 import { ObrForgeComplete } from './ObrForgeComplete';
 
-function readObrForgeContext(): { roomId?: string; playerId?: string } {
-  const params = new URLSearchParams(window.location.search);
+function readCreationScope(search: string): CreationScope {
+  const params = new URLSearchParams(search);
   const roomId = params.get('obrRoom')?.trim();
   const playerId = params.get('obrPlayer')?.trim();
-  return roomId && playerId ? { roomId, playerId } : {};
+  if (roomId && playerId) {
+    return { kind: 'obr-room', roomId, playerId };
+  }
+  return STANDALONE_CREATION_SCOPE;
 }
 export function CharacterCreatePage() {
   const { t } = useTranslation();
   const { adoptCreatedCharacter } = useCharacter();
-  const obrForge = readObrForgeContext();
+  const search = window.location.search;
+  const scope = useMemo(() => readCreationScope(search), [search]);
   const [obrForged, setObrForged] = useState(false);
   const onCreated = (character: CharacterResponse) => {
-    if (obrForge.roomId) {
+    if (scope.kind === 'obr-room') {
       setObrForged(true);
       return;
     }
@@ -36,8 +41,7 @@ export function CharacterCreatePage() {
 
       {obrForged ? <ObrForgeComplete /> : <ForgeFlow
         onCreated={onCreated}
-        obrRoomId={obrForge.roomId}
-        obrPlayerId={obrForge.playerId}
+        scope={scope}
       />}
     </>
   );
