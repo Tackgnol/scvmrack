@@ -43,7 +43,7 @@ describe("Owlbear room class selection", () => {
     await expect.element(page.getByRole("button", { name: "Classless Scvm", exact: true })).not.toBeInTheDocument();
     await userEvent.click(page.getByRole("button", { name: "Ash Cartographer Carries the Cinder Map." }));
     await expect.poll(() => chosen).toHaveBeenCalledWith(17);
-    expect(fetchClasses).toHaveBeenCalledWith("en", expect.any(AbortSignal), undefined, "room-qa");
+    expect(fetchClasses).toHaveBeenCalledWith("en", expect.any(AbortSignal), { kind: "obr-room", roomId: "room-qa" });
   });
 
   it("offers an explicit Classless roll when the room permits it", async () => {

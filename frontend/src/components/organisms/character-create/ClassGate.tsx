@@ -3,6 +3,7 @@ import { Alert, Box, Button, ButtonBase, CircularProgress, Typography } from '@m
 import { useTranslation } from 'react-i18next';
 import * as Sentry from '@sentry/react';
 import { fetchClasses, type ClassList } from '@/api/draft';
+import { creationScopeId, STANDALONE_CREATION_SCOPE, type CreationScope } from '@/api/creationScope';
 import type { StartChoice } from '@/hooks/useCharacterDraft';
 import { classGateStyles as styles } from '@/theme/createStyles';
 import d20Icon from '@/assets/D20.svg';
@@ -18,22 +19,19 @@ const CLASS_LOAD_TIMEOUT_MS = 10_000;
 type ClassGateProps = {
   onPick: (choice: StartChoice) => void;
   busy: boolean;
-  /** Lists the classes of this party's pool instead of the Book Classes. */
-  inviteToken?: string;
-  /** Lists the classes of the party attached to this Owlbear room. */
-  obrRoomId?: string;
+  scope?: CreationScope;
 };
 
 type ClassLoadState =
   | { key: string; status: 'loaded'; list: ClassList }
   | { key: string; status: 'failed' };
 
-export function ClassGate({ onPick, busy, inviteToken, obrRoomId }: ClassGateProps) {
+export function ClassGate({ onPick, busy, scope = STANDALONE_CREATION_SCOPE }: ClassGateProps) {
   const { t, i18n } = useTranslation();
   const locale = (i18n.language ?? 'en').split('-')[0];
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loadState, setLoadState] = useState<ClassLoadState | null>(null);
-  const requestKey = `${locale}:${inviteToken ?? ''}:${obrRoomId ?? ''}:${loadAttempt}`;
+  const requestKey = `${locale}:${scope.kind}:${creationScopeId(scope) ?? ''}:${loadAttempt}`;
   const list = loadState?.key === requestKey && loadState.status === 'loaded'
     ? loadState.list
     : null;
@@ -53,7 +51,7 @@ export function ClassGate({ onPick, busy, inviteToken, obrRoomId }: ClassGatePro
       controller.abort();
     }, CLASS_LOAD_TIMEOUT_MS);
 
-    fetchClasses(locale, controller.signal, inviteToken, obrRoomId)
+    fetchClasses(locale, controller.signal, scope)
       .then((result) => {
         setLoadState({ key: requestKey, status: 'loaded', list: result });
       })
@@ -87,7 +85,7 @@ export function ClassGate({ onPick, busy, inviteToken, obrRoomId }: ClassGatePro
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [locale, inviteToken, obrRoomId, requestKey]);
+  }, [locale, scope, requestKey]);
 
   return (
     <Box sx={styles.root}>

@@ -2,6 +2,7 @@ import { client } from "@/api";
 import type { ApiResult } from "@/api/clientResult";
 import type { CharacterResponse } from "@/hooks/models";
 import { toApiClientError } from "@/utils/errorUtils";
+import { STANDALONE_CREATION_SCOPE, type CreationScope } from "./creationScope";
 
 const DRAFT_SECTIONS = [
   "name",
@@ -79,11 +80,21 @@ async function unwrap<T>(
 }
 
 /** Query string for a creation call: the locale, plus its party or Owlbear room scope. */
-function creationQuery(locale: string, inviteToken?: string, obrRoomId?: string, obrPlayerId?: string): string {
-  const invite = inviteToken ? `&invite=${encodeURIComponent(inviteToken)}` : "";
-  const room = obrRoomId ? `&obrRoom=${encodeURIComponent(obrRoomId)}` : "";
-  const player = obrPlayerId ? `&obrPlayer=${encodeURIComponent(obrPlayerId)}` : "";
-  return `?locale=${encodeURIComponent(locale)}${invite}${room}${player}`;
+function creationQuery(locale: string, scope: CreationScope, includePlayer = true): string {
+  const query = `?locale=${encodeURIComponent(locale)}`;
+  switch (scope.kind) {
+    case "standalone":
+      return query;
+    case "party-invite":
+      return `${query}&invite=${encodeURIComponent(scope.inviteToken)}`;
+    case "obr-room": {
+      const room = `${query}&obrRoom=${encodeURIComponent(scope.roomId)}`;
+      if (includePlayer && scope.playerId) {
+        return `${room}&obrPlayer=${encodeURIComponent(scope.playerId)}`;
+      }
+      return room;
+    }
+  }
 }
 
 export function createDraft(
@@ -96,12 +107,10 @@ export function createDraft(
   },
   locale: string,
   signal?: AbortSignal,
-  inviteToken?: string,
-  obrRoomId?: string,
-  obrPlayerId?: string,
+  scope: CreationScope = STANDALONE_CREATION_SCOPE,
 ): Promise<DraftResponse> {
   return unwrap<DraftResponse>(
-    loose.POST(`/api/characters/draft${creationQuery(locale, inviteToken, obrRoomId, obrPlayerId)}`, {
+    loose.POST(`/api/characters/draft${creationQuery(locale, scope)}`, {
       body: input,
       signal,
     }),
@@ -115,13 +124,11 @@ export function rerollDraftSection(
   section: DraftSection,
   locale: string,
   signal?: AbortSignal,
-  inviteToken?: string,
-  obrRoomId?: string,
-  obrPlayerId?: string,
+  scope: CreationScope = STANDALONE_CREATION_SCOPE,
 ): Promise<DraftResponse> {
   return unwrap<DraftResponse>(
     loose.POST(
-      `/api/characters/draft/reroll/${section}${creationQuery(locale, inviteToken, obrRoomId, obrPlayerId)}`,
+      `/api/characters/draft/reroll/${section}${creationQuery(locale, scope)}`,
       { body: { draft }, signal },
     ),
     "Failed to re-roll",
@@ -134,12 +141,10 @@ export function confirmDraft(
   locale: string,
   signal?: AbortSignal,
   replace = false,
-  inviteToken?: string,
-  obrRoomId?: string,
-  obrPlayerId?: string,
+  scope: CreationScope = STANDALONE_CREATION_SCOPE,
 ): Promise<CharacterResponse> {
   return unwrap<CharacterResponse>(
-    loose.POST(`/api/characters/new${creationQuery(locale, inviteToken, obrRoomId, obrPlayerId)}`, {
+    loose.POST(`/api/characters/new${creationQuery(locale, scope)}`, {
       body: replace ? { draft, replace: true } : { draft },
       signal,
     }),
@@ -151,12 +156,10 @@ export function confirmDraft(
 export function fetchClasses(
   locale: string,
   signal?: AbortSignal,
-  inviteToken?: string,
-  obrRoomId?: string,
-  obrPlayerId?: string,
+  scope: CreationScope = STANDALONE_CREATION_SCOPE,
 ): Promise<ClassList> {
   return unwrap<ClassList>(
-    loose.GET(`/api/characters/classes${creationQuery(locale, inviteToken, obrRoomId, obrPlayerId)}`, {
+    loose.GET(`/api/characters/classes${creationQuery(locale, scope, false)}`, {
       signal,
     }),
     "Failed to load classes",
