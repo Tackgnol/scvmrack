@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from 'vitest-browser-react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -24,6 +26,17 @@ const classes = {
   classlessEnabled: true,
 };
 
+function renderWithQuery(ui: ReactNode) {
+  const queryClient = new QueryClient();
+  return render(
+    <BrowserTestProvider>
+      <QueryClientProvider client={queryClient}>
+        {ui}
+      </QueryClientProvider>
+    </BrowserTestProvider>,
+  );
+}
+
 describe('ClassGate', () => {
   const onPick = vi.fn();
 
@@ -33,10 +46,8 @@ describe('ClassGate', () => {
   });
 
   it("lists the classes of a party's pool when given its invite", async () => {
-    render(
-      <BrowserTestProvider>
-        <ClassGate onPick={onPick} busy={false} scope={{ kind: 'party-invite', inviteToken: 'tok-1' }} />
-      </BrowserTestProvider>
+    renderWithQuery(
+      <ClassGate onPick={onPick} busy={false} scope={{ kind: 'party-invite', inviteToken: 'tok-1' }} />,
     );
 
     await expect.element(page.getByText('Esoteric Hermit')).toBeVisible();
@@ -44,11 +55,7 @@ describe('ClassGate', () => {
   });
 
   it('renders a card per class plus Classless and Random', async () => {
-    render(
-      <BrowserTestProvider>
-        <ClassGate onPick={onPick} busy={false} />
-      </BrowserTestProvider>
-    );
+    renderWithQuery(<ClassGate onPick={onPick} busy={false} />);
 
     await expect.element(page.getByText('Esoteric Hermit')).toBeVisible();
     await expect.element(page.getByText('Fanged Deserter')).toBeVisible();
@@ -59,10 +66,8 @@ describe('ClassGate', () => {
 
   it('leaves Classless out when the pool switches it off (RPG-321)', async () => {
     vi.mocked(fetchClasses).mockResolvedValue({ ...classes, classlessEnabled: false });
-    render(
-      <BrowserTestProvider>
-        <ClassGate onPick={onPick} busy={false} scope={{ kind: 'party-invite', inviteToken: 'tok-1' }} />
-      </BrowserTestProvider>
+    renderWithQuery(
+      <ClassGate onPick={onPick} busy={false} scope={{ kind: 'party-invite', inviteToken: 'tok-1' }} />,
     );
 
     await expect.element(page.getByTestId('class-gate-random')).toBeVisible();
@@ -71,11 +76,7 @@ describe('ClassGate', () => {
   });
 
   it('dispatches the right choice per card', async () => {
-    render(
-      <BrowserTestProvider>
-        <ClassGate onPick={onPick} busy={false} />
-      </BrowserTestProvider>
-    );
+    renderWithQuery(<ClassGate onPick={onPick} busy={false} />);
 
     await userEvent.click(page.getByText('Fanged Deserter'));
     expect(onPick).toHaveBeenCalledWith({ classId: 2 });
@@ -88,11 +89,7 @@ describe('ClassGate', () => {
   });
 
   it('disables cards while busy', async () => {
-    render(
-      <BrowserTestProvider>
-        <ClassGate onPick={onPick} busy={true} />
-      </BrowserTestProvider>
-    );
+    renderWithQuery(<ClassGate onPick={onPick} busy={true} />);
 
     await expect.element(page.getByTestId('class-gate-random')).toBeDisabled();
   });
@@ -102,11 +99,7 @@ describe('ClassGate', () => {
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce(classes);
 
-    render(
-      <BrowserTestProvider>
-        <ClassGate onPick={onPick} busy={false} />
-      </BrowserTestProvider>
-    );
+    renderWithQuery(<ClassGate onPick={onPick} busy={false} />);
 
     await expect.element(page.getByText(/failed to load classes/i)).toBeVisible();
     expect(sentryMocks.captureException).toHaveBeenCalledWith(
@@ -116,7 +109,47 @@ describe('ClassGate', () => {
           source: 'class_gate',
           operation: 'load_classes',
         },
+      }),
+    );
+
+    await userEvent.click(page.getByRole('button', { name: /retry/i }));
+
+    await expect.element(page.getByText('Esoteric Hermit')).toBeVisible();
+    expect(fetchClasses).toHaveBeenCalledTimes(2);
+  });
+
+  it('aborts and surfaces retry when a slow class catalog response exceeds the timeout', async () => {
+    let firstSignal: AbortSignal | undefined;
+    vi.mocked(fetchClasses)
+      .mockImplementationOnce((_locale, signal) => {
+        firstSignal = signal;
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener(
+            'abort',
+            () => {
+              reject(new DOMException('The operation was aborted.', 'AbortError'));
+            },
+            { once: true },
+          );
+        });
       })
+      .mockResolvedValueOnce(classes);
+
+    renderWithQuery(<ClassGate onPick={onPick} busy={false} loadTimeoutMs={40} />);
+
+    await expect.element(page.getByText(/failed to load classes/i)).toBeVisible();
+    expect(firstSignal?.aborted).toBe(true);
+    expect(sentryMocks.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Class catalog request timed out' }),
+      expect.objectContaining({
+        tags: {
+          source: 'class_gate',
+          operation: 'load_classes',
+        },
+        extra: expect.objectContaining({
+          timedOut: true,
+        }),
+      }),
     );
 
     await userEvent.click(page.getByRole('button', { name: /retry/i }));
