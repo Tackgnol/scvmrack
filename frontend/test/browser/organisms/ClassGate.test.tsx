@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from 'vitest-browser-react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import BrowserTestProvider from '../BrowserTestProvider';
 import { ClassGate } from '@/components/organisms/character-create/ClassGate';
+import { captureQueryCacheError } from '@/monitoring';
 import { fetchClasses } from '@/api/draft';
 
 const sentryMocks = vi.hoisted(() => ({
@@ -134,10 +135,14 @@ describe('ClassGate', () => {
       })
       .mockResolvedValueOnce(classes);
 
-    renderWithQuery(<ClassGate onPick={onPick} busy={false} loadTimeoutMs={40} />);
+    const queryClient = new QueryClient({
+      queryCache: new QueryCache({ onError: captureQueryCacheError }),
+    });
+    renderWithQuery(<ClassGate onPick={onPick} busy={false} loadTimeoutMs={40} />, queryClient);
 
     await expect.element(page.getByText(/failed to load classes/i)).toBeVisible();
     expect(firstSignal?.aborted).toBe(true);
+    expect(sentryMocks.captureException).toHaveBeenCalledTimes(1);
     expect(sentryMocks.captureException).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'Class catalog request timed out' }),
       expect.objectContaining({

@@ -103,6 +103,7 @@ export function ClassGate({
     refetchOnMount: 'always',
     retry: false,
     refetchOnWindowFocus: false,
+    meta: { skipGlobalErrorCapture: true },
   });
 
   // Never show cached choices from an earlier mount (e.g. after returning from CLASS_NOT_AVAILABLE)
