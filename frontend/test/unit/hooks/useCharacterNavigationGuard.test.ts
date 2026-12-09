@@ -3,9 +3,11 @@ import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useCharacterEditor } from '@/hooks/useCharacterEditor';
+import { useCharacterId } from '@/hooks/useCharacterId';
 import { useCharacterNavigationGuard } from '@/hooks/useCharacterNavigationGuard';
 import { writeCharacter } from '@/api/characterCache';
 import { appHistory } from '@/router/history';
+import { setCurrentCharacterIdParam } from '@/router/navigation';
 import type { CharacterResponse, CharacterUpdateRequest } from '@/hooks/models';
 
 const http = vi.hoisted(() => ({
@@ -236,4 +238,112 @@ test('does not block navigation when disabled', async () => {
   expect(flushBeforeLeaving).not.toHaveBeenCalled();
   expect(appHistory.location.pathname).toBe('/characters');
   unmount();
+});
+
+test('Owlbear forced removal clears the selected character with ignoreBlocker without calling flushBeforeLeaving', async () => {
+  void appHistory.replace('/obr.html?obrref=qa-room&character=char-1', undefined, {
+    ignoreBlocker: true,
+  });
+  const queryClient = new QueryClient();
+  writeCharacter(
+    queryClient,
+    'char-1',
+    'en',
+    { id: 'char-1', habit: 'Before kick' } as CharacterResponse
+  );
+  const server = fakeServer();
+  const flushSpy = vi.fn<() => Promise<boolean>>();
+
+  const view = renderHook(
+    () => {
+      const idState = useCharacterId();
+      const editor = useCharacterEditor(idState.characterId, 'en');
+      flushSpy.mockImplementation(() => editor.flushBeforeLeaving());
+      useCharacterNavigationGuard({
+        enabled: Boolean(idState.characterId),
+        hasPendingEdits: editor.hasPendingEdits,
+        flushBeforeLeaving: flushSpy,
+      });
+      return { ...idState, editor };
+    },
+    {
+      wrapper: ({ children }: { children: ReactNode }) =>
+        createElement(QueryClientProvider, { client: queryClient }, children),
+    }
+  );
+
+  act(() => view.result.current.editor.updateField('habit', 'Unsaved before forced removal'));
+  expect(view.result.current.editor.hasPendingEdits).toBe(true);
+
+  // Mirrors ObrCharacterRoute forced-removal path: setCharacterId(null, { ignoreBlocker: true }).
+  await act(async () => {
+    await view.result.current.setCharacterId(null, { ignoreBlocker: true });
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  expect(view.result.current.characterId).toBeNull();
+  expect(appHistory.location.pathname).toBe('/obr.html');
+  expect(appHistory.location.search).toBe('?obrref=qa-room');
+  expect(flushSpy).not.toHaveBeenCalled();
+  expect(server.requests).toHaveLength(0);
+  expect(view.result.current.editor.hasPendingEdits).toBe(true);
+
+  view.unmount();
+});
+
+test('Owlbear navigation with pending edits waits for save before updating the URL and stays blocked on failure', async () => {
+  void appHistory.replace('/obr.html?obrref=qa-room&character=char-1', undefined, {
+    ignoreBlocker: true,
+  });
+  const queryClient = new QueryClient();
+  writeCharacter(
+    queryClient,
+    'char-1',
+    'en',
+    { id: 'char-1', habit: 'Original OBR habit' } as CharacterResponse
+  );
+  const server = fakeServer();
+  const view = mountGuardedEditor(queryClient, { id: 'char-1' });
+
+  act(() => view.editor.updateField('habit', 'Saved before OBR switch'));
+  let navFinished = false;
+  let navPromise!: Promise<void>;
+  await act(async () => {
+    navPromise = setCurrentCharacterIdParam('char-2').then(() => {
+      navFinished = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  expect(server.requests).toHaveLength(1);
+  expect(server.requests[0]).toMatchObject({ habit: 'Saved before OBR switch' });
+  expect(navFinished).toBe(false);
+  expect(appHistory.location.pathname).toBe('/obr.html');
+  expect(appHistory.location.search).toBe('?obrref=qa-room&character=char-1');
+
+  await server.saves({ id: 'char-1', habit: 'Saved before OBR switch' });
+  await navPromise;
+  expect(navFinished).toBe(true);
+  expect(appHistory.location.pathname).toBe('/obr.html');
+  expect(appHistory.location.search).toBe('?obrref=qa-room&character=char-2');
+
+  // Reset to char-1 and verify a halted/401 save keeps the Owlbear URL on char-1.
+  void appHistory.replace('/obr.html?obrref=qa-room&character=char-1', undefined, {
+    ignoreBlocker: true,
+  });
+  act(() => view.editor.updateField('habit', 'Blocked OBR edit'));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY);
+  });
+  await server.rejects(401, { code: 'UNAUTHORIZED' });
+
+  await act(async () => {
+    await setCurrentCharacterIdParam('char-2');
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(appHistory.location.pathname).toBe('/obr.html');
+  expect(appHistory.location.search).toBe('?obrref=qa-room&character=char-1');
+  expect(server.requests).toHaveLength(2);
+
+  view.unmount();
 });
