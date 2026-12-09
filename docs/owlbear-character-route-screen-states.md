@@ -101,7 +101,7 @@ Every behavior below is pinned by existing browser/unit suites and must survive 
 3. **Forced removal bypasses the save navigation blocker:**
    - When `onRosterChanged` confirms `!inRoom`, `restoreCheckedRef.current = true` runs before clearing so stale metadata cannot immediately re-select the removed scvm (`ObrCharacterRoute.test.tsx:882`).
    - Still drops the removed scvm even if `forgetPlayerCharacterId()` rejects (`ObrCharacterRoute.test.tsx:907`).
-   - Calls `setCharacterId(null, { ignoreBlocker: true })` (`L241`) so queued unsaved edits do not hold the removed id in the URL (`useCharacterNavigationGuard.test.ts`).
+   - Calls `setCharacterId(null, { ignoreBlocker: true })` (`L241`) so queued unsaved edits do not hold the removed id in the URL (pinned by `useCharacterNavigationGuard.test.ts` in open PR #103 / RPG-396, not yet merged to `dev`).
    - Keeps the scvm if `isCharacterInCurrentRoom` confirms it is still in the room (`ObrCharacterRoute.test.tsx:925`).
 4. **Session expiry & save recovery in both sheet and empty states:**
    - `<ObrSaveRecovery />` renders in `player-sheet` (popup sign-in + resends same `saveId`, `ObrSaveRecovery.test.tsx:61`) **and** in `player-guest-empty` when session expires with no scvm selected (`ObrCharacterRoute.test.tsx:771`, RPG-391).
@@ -118,7 +118,7 @@ Every behavior below is pinned by existing browser/unit suites and must survive 
 
 Flagged explicitly for the follow-up cleanup ticket (do **not** silently change behavior without deciding each):
 
-1. **Silent errors in `player-authed-empty` (`L399–416`):** `onPick` sets `rollError` on failure (`L407`), `handleForge` sets `forgeError` (`L332`), and `handleRoomRoll` sets `rollError` (`L299, L314`), but `<ErrorText>` for `rollError` and `forgeError` is only rendered in the `!isAuthenticated` branch (`L442–444`). Moving error banners below the `isAuthenticated` split in the empty panel fixes this cleanly, but should be an explicit decision + test in the follow-up PR.
+1. **Silent errors in `player-authed-empty` only (`L399–416`):** `onPick` sets `rollError` on failure (`L407`), `handleForge` sets `forgeError` (`L332`), and `handleRoomRoll` sets `rollError` (`L299, L314`). While `player-sheet` already renders `rollError` (`L390`), `<ErrorText>` for `rollError` and `forgeError` is omitted in the `player-authed-empty` branch (`L399–416`) and only rendered in `player-guest-empty` (`L442–444`). Track showing these errors in `player-authed-empty` as a **separate behavior fix**, not bundled into the render-only split.
 2. **STD-002 violation:** `ObrCharacterRoute.tsx` defines two components (`ObrCharacterRoute` and `ObrPlayerCharacterRoute`) in one file and embeds a 90-line nested ternary (`L360–449`).
 3. **9 `useEffect`s mixing binding lifecycle with UI state:** Effects E2–E8 coordinate one concern (Owlbear player-character binding sync & forced removal) through 4 mutable refs (`restoreCheckedRef`, `restoreInFlightRef`, `restoreAssignedCharacterRef`, `setCharacterIdRef`/`characterIdRef`). Extracting that lifecycle into a dedicated hook (`useObrPlayerCharacterSync`) isolates the ref dance from presentation.
 
@@ -128,10 +128,10 @@ Flagged explicitly for the follow-up cleanup ticket (do **not** silently change 
 
 Once this spike is reviewed, open a focused refactor ticket pointing at this document:
 
-1. **Extract binding sync hook:** move effects E1–E9 (`roomActor`, metadata restore + claim, focus refresh, roster removal with `ignoreBlocker: true`, and `updatedAt` card pulse) into `frontend/src/obr/useObrPlayerCharacterSync.ts` with direct unit tests for its ref/race guards.
+1. **Extract binding sync hook:** move effects E1–E8 (`roomActor`, metadata restore + claim, focus refresh, and roster removal with `ignoreBlocker: true`) into `frontend/src/obr/useObrPlayerCharacterSync.ts` with direct unit tests for its ref/race guards. Leave E9 (`announceCharacterCardChanged` on `character?.updatedAt`) outside the binding-sync hook — it observes sheet updates rather than binding transitions (keep it on the sheet view or its own tiny sheet-pulse hook).
 2. **One component per file (STD-002):**
    - `ObrCharacterRoute.tsx`: top-level availability + role gate (`unavailable` / `checking-role` / `gm` / `player`).
    - `ObrPlayerRoute.tsx`: derives a flat discriminated union `PlayerScreenState` (`loading` | `sheet` | `authed-empty` | `guest-empty`) and dispatches with a `switch` (no nested JSX ternary), keeping `<ObrRollPicker />` mounted outside the `loading` early return.
-   - `ObrPlayerSheetView.tsx`: `<PlayerSheetShell>`, toolbar, `<ObrSaveRecovery />`, `<CharacterSheet>`, and `rollError`.
-   - `ObrPlayerEmptyView.tsx`: `<Centered><Panel>`, `<BrandTitle>`, `<ObrSaveRecovery />`, and either `<ObrAuthedPicker />` or guest actions + sign-in code + error display (explicitly deciding whether `rollError`/`forgeError` also render for authenticated empty state).
-3. **Verification:** `ObrCharacterRoute.test.tsx`, `ObrSaveRecovery.test.tsx`, `ObrSheet.test.tsx`, `useCharacterNavigationGuard.test.ts`, `tsc`, `eslint`, and `npm run doctor`.
+   - `ObrPlayerSheetView.tsx`: `<PlayerSheetShell>`, toolbar, `<ObrSaveRecovery />`, `<CharacterSheet>`, and `rollError` (plus E9's `updatedAt` card pulse).
+   - `ObrPlayerEmptyView.tsx`: `<Centered><Panel>`, `<BrandTitle>`, `<ObrSaveRecovery />`, and either `<ObrAuthedPicker />` or guest actions + sign-in code + error display (keeping current error rendering intact in the render-only split; file a separate behavior-fix ticket for `player-authed-empty` errors).
+3. **Verification:** `ObrCharacterRoute.test.tsx`, `ObrSaveRecovery.test.tsx`, `ObrSheet.test.tsx`, `useCharacterNavigationGuard.test.ts` (once PR #103 lands), `tsc`, `eslint`, and `npm run doctor`.
