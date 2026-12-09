@@ -72,6 +72,7 @@ vi.mock('../../../src/SnackbarContext/SnackbarProvider.tsx', () => ({
 vi.mock('@/router/history', () => ({
   appHistory: {
     subscribe: vi.fn(() => vi.fn()),
+    block: vi.fn(() => vi.fn()),
     push: vi.fn(),
     flush: vi.fn(),
     location: { pathname: '/character', search: '', hash: '' },
@@ -725,4 +726,54 @@ test('useCurrentCharacter killAndReplace generates when there is no current char
 
   expect(deleteMutate).not.toHaveBeenCalled();
   expect(createMutate).toHaveBeenCalled();
+});
+
+test('useCurrentCharacter wires the navigation guard to editor flushBeforeLeaving and disables it when read-only', async () => {
+  (useCharacterId as any).mockReturnValue({
+    characterId: 'char-1',
+    lastCharacterId: null,
+    setCharacterId: vi.fn(),
+  });
+  (useAuth as any).mockReturnValue({
+    isAuthenticated: true,
+    isGuest: false,
+    isLoading: false,
+  });
+
+  const flushBeforeLeaving = vi.fn().mockResolvedValue(false);
+  (useCharacterEditor as any).mockReturnValue({
+    flush: vi.fn(),
+    flushBeforeLeaving,
+    hasPendingEdits: true,
+  });
+  (useCharacterRepository as any).mockReturnValue({
+    character: { id: 'char-1', viewerAccess: 'owner' },
+    isLoading: false,
+    error: null,
+    createCharacter: { mutate: vi.fn() },
+  });
+
+  const { rerender, unmount } = renderHook(() => useCurrentCharacter());
+
+  expect(appHistory.block).toHaveBeenCalledTimes(1);
+  const blocker = vi.mocked(appHistory.block).mock.calls[0][0];
+  expect(blocker.enableBeforeUnload).toBe(false);
+  await expect(blocker.blockerFn({} as never)).resolves.toBe(true);
+  expect(flushBeforeLeaving).toHaveBeenCalledTimes(1);
+
+  const unloadEvent = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unloadEvent);
+  expect(unloadEvent.defaultPrevented).toBe(true);
+
+  vi.mocked(appHistory.block).mockClear();
+  (useCharacterRepository as any).mockReturnValue({
+    character: { id: 'char-1', viewerAccess: 'party' },
+    isLoading: false,
+    error: null,
+    createCharacter: { mutate: vi.fn() },
+  });
+  rerender();
+  expect(appHistory.block).not.toHaveBeenCalled();
+
+  unmount();
 });

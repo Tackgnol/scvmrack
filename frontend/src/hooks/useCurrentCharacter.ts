@@ -3,6 +3,7 @@ import { useCharacterActions } from '@/hooks/useCharacterActions.ts';
 import { useAutoCreateCharacter } from '@/hooks/useAutoCreateCharacter.ts';
 import { useCharacterEditor } from '@/hooks/useCharacterEditor.ts';
 import { useCharacterId } from '@/hooks/useCharacterId.ts';
+import { useCharacterNavigationGuard } from '@/hooks/useCharacterNavigationGuard.ts';
 import { useCharacterRepository } from '@/hooks/useCharacterRepository.ts';
 import { useCharacterValidationIssues } from '@/hooks/useCharacterValidationIssues.ts';
 import { appHistory } from '@/router/history';
@@ -110,12 +111,23 @@ export function useCurrentCharacter() {
     enabled: !isSessionExpired && canReadCharacter,
   });
   const isReadOnly = repo.character?.viewerAccess === 'party';
-  const { missingCharacterError, ...editor } = useCharacterEditor(
+  const {
+    missingCharacterError,
+    flushBeforeLeaving,
+    hasPendingEdits,
+    ...editor
+  } = useCharacterEditor(
     characterId,
     trimmedLocale,
     validationIssueHandlers,
     { readOnly: isReadOnly }
   );
+
+  useCharacterNavigationGuard({
+    enabled: Boolean(characterId) && !isReadOnly,
+    hasPendingEdits,
+    flushBeforeLeaving,
+  });
   const visibleCharacter = missingCharacterError
     ? undefined
     : editor.getVisibleCharacter?.(repo.character) ?? repo.character;
