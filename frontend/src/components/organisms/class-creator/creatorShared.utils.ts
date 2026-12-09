@@ -139,63 +139,83 @@ export function fieldId(path: string): string {
   return `cc-${path.replace(/\./g, "-")}`;
 }
 
-/** Everything that blocks saving, each knowing the step, language and field to fix it in. */
-export function draftIssues(draft: ClassDraft): CreatorIssue[] {
+function missingTextIssues(
+  value: Localized,
+  base: string,
+  step: CreatorStep,
+  key: string,
+  languages: readonly ClassLanguage[],
+  params: Record<string, unknown> = {},
+): CreatorIssue[] {
+  return languages
+    .filter((language) => !value[language].trim())
+    .map((language) => ({
+      key,
+      params: { ...params, language },
+      step,
+      language,
+      path: `${base}.${language}`,
+    }));
+}
+
+function identityIssues(draft: ClassDraft): CreatorIssue[] {
+  return [
+    ...missingTextIssues(
+      draft.name,
+      "name",
+      "identity",
+      "creator.issues.missingName",
+      draft.languages,
+    ),
+    ...missingTextIssues(
+      draft.description,
+      "description",
+      "identity",
+      "creator.issues.missingDescription",
+      draft.languages,
+    ),
+  ];
+}
+
+function abilityIssues(draft: ClassDraft): CreatorIssue[] {
   const issues: CreatorIssue[] = [];
-  const text = (
-    value: Localized,
-    base: string,
-    step: CreatorStep,
-    key: string,
-    params: Record<string, unknown> = {},
-  ) => {
-    for (const language of draft.languages) {
-      if (!value[language].trim()) {
-        issues.push({
-          key,
-          params: { ...params, language },
-          step,
-          language,
-          path: `${base}.${language}`,
-        });
-      }
-    }
-  };
-  text(draft.name, "name", "identity", "creator.issues.missingName");
-  text(
-    draft.description,
-    "description",
-    "identity",
-    "creator.issues.missingDescription",
-  );
   draft.abilities.forEach((ability, i) => {
     const named = ability.name[draft.languages[0]].trim();
     const params = { n: i + 1, name: named };
-    text(
-      ability.name,
-      `abilities.${i}.name`,
-      "abilities",
-      "creator.issues.missingAbilityName",
-      params,
-    );
-    text(
-      ability.text,
-      `abilities.${i}.text`,
-      "abilities",
-      named
-        ? "creator.issues.missingAbilityText"
-        : "creator.issues.missingAbilityTextUnnamed",
-      params,
-    );
-    ability.table?.rows.forEach((row, roll) =>
-      text(
-        row.text,
-        `abilities.${i}.table.rows.${roll}.text`,
+    issues.push(
+      ...missingTextIssues(
+        ability.name,
+        `abilities.${i}.name`,
         "abilities",
-        "creator.issues.missingTableRow",
-        { ...params, roll: roll + 1 },
+        "creator.issues.missingAbilityName",
+        draft.languages,
+        params,
       ),
     );
+    issues.push(
+      ...missingTextIssues(
+        ability.text,
+        `abilities.${i}.text`,
+        "abilities",
+        named
+          ? "creator.issues.missingAbilityText"
+          : "creator.issues.missingAbilityTextUnnamed",
+        draft.languages,
+        params,
+      ),
+    );
+    ability.table?.rows.forEach((row, roll) => {
+      issues.push(
+        ...missingTextIssues(
+          row.text,
+          `abilities.${i}.table.rows.${roll}.text`,
+          "abilities",
+          "creator.issues.missingTableRow",
+          draft.languages,
+          { ...params, roll: roll + 1 },
+        ),
+      );
+    });
     const seen = new Set<string>();
     ability.modifiers.forEach((modifier, m) => {
       const id = JSON.stringify([
@@ -214,13 +234,22 @@ export function draftIssues(draft: ClassDraft): CreatorIssue[] {
       seen.add(id);
     });
   });
+  return issues;
+}
+
+/** Two independent passes over `draft.items`: missing names and ungranted items. Order matches the original. */
+function itemIssues(draft: ClassDraft): CreatorIssue[] {
+  const issues: CreatorIssue[] = [];
   draft.items.forEach((item, i) => {
-    text(
-      item.name,
-      `items.${i}.name`,
-      "items",
-      "creator.issues.missingItemName",
-      { n: i + 1 },
+    issues.push(
+      ...missingTextIssues(
+        item.name,
+        `items.${i}.name`,
+        "items",
+        "creator.issues.missingItemName",
+        draft.languages,
+        { n: i + 1 },
+      ),
     );
   });
   draft.items.forEach((item, i) => {
@@ -233,20 +262,38 @@ export function draftIssues(draft: ClassDraft): CreatorIssue[] {
       });
     }
   });
+  return issues;
+}
+
+function poolIssues(draft: ClassDraft): CreatorIssue[] {
   const pool = randomPoolSize(draft);
   if (draft.randomAbilityCount > pool) {
-    issues.push({
-      key: "creator.issues.poolTooSmall",
-      params: { count: draft.randomAbilityCount, pool },
-      step: "abilities",
-      path: "randomAbilityCount",
-    });
+    return [
+      {
+        key: "creator.issues.poolTooSmall",
+        params: { count: draft.randomAbilityCount, pool },
+        step: "abilities",
+        path: "randomAbilityCount",
+      },
+    ];
   }
-  draft.origins.forEach((origin, i) =>
-    text(origin, `origins.${i}`, "origins", "creator.issues.missingOrigin", {
-      n: i + 1,
-    }),
-  );
+  return [];
+}
+
+function originIssues(draft: ClassDraft): CreatorIssue[] {
+  const issues: CreatorIssue[] = [];
+  draft.origins.forEach((origin, i) => {
+    issues.push(
+      ...missingTextIssues(
+        origin,
+        `origins.${i}`,
+        "origins",
+        "creator.issues.missingOrigin",
+        draft.languages,
+        { n: i + 1 },
+      ),
+    );
+  });
   if (draft.origins.length === 0) {
     issues.push({
       key: "creator.issues.noOrigin",
@@ -255,15 +302,33 @@ export function draftIssues(draft: ClassDraft): CreatorIssue[] {
       path: "origins.add",
     });
   }
-  if (draft.gettingBetterRule === "specialist" && !specialistAllowed(draft)) {
-    issues.push({
-      key: "creator.issues.specialistPool",
-      params: {},
-      step: "gettingBetter",
-      path: "gettingBetterRule",
-    });
-  }
   return issues;
+}
+
+function specialistIssues(draft: ClassDraft): CreatorIssue[] {
+  if (draft.gettingBetterRule === "specialist" && !specialistAllowed(draft)) {
+    return [
+      {
+        key: "creator.issues.specialistPool",
+        params: {},
+        step: "gettingBetter",
+        path: "gettingBetterRule",
+      },
+    ];
+  }
+  return [];
+}
+
+/** Everything that blocks saving, each knowing the step, language and field to fix it in. */
+export function draftIssues(draft: ClassDraft): CreatorIssue[] {
+  return [
+    ...identityIssues(draft),
+    ...abilityIssues(draft),
+    ...itemIssues(draft),
+    ...poolIssues(draft),
+    ...originIssues(draft),
+    ...specialistIssues(draft),
+  ];
 }
 
 export const STEP_TITLE_ID = "step-title";
