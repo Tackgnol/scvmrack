@@ -148,6 +148,120 @@ export function useCharacterActions({
     );
   };
 
+  const deleteReplacedCharacter = (
+    idToKill: string,
+    activePartyId: string | null | undefined
+  ) => {
+    deleteCharacter.mutate(
+      { params: { path: { id: idToKill } } },
+      {
+        onSuccess: () => {
+          trackEvent('kill_character', {
+            locale: trimmedLocale,
+            is_authenticated: isAuthenticated,
+            is_guest: isGuest,
+          });
+          if (activePartyId) {
+            void queryClient.invalidateQueries({
+              queryKey: partyKeys.detail(activePartyId),
+            });
+            void queryClient.invalidateQueries({
+              queryKey: partyKeys.roster(),
+            });
+          }
+        },
+        onError: (error: unknown) => {
+          // The replacement is already active; a failure to delete the old
+          // record is non-blocking. 404 means it was already gone.
+          if (!isApiNotFound(error) && isUnexpectedApiError(error)) {
+            reportUnexpectedError(
+              error,
+              {
+                source: 'character_kill',
+                operation: 'delete_character',
+                characterId: idToKill,
+                locale: trimmedLocale,
+              },
+              'Failed to delete the replaced character'
+            );
+          }
+        },
+      }
+    );
+  };
+
+  const reportPartyTransferError = (error: unknown, idToKill: string) => {
+    if (isUnexpectedApiError(error)) {
+      reportUnexpectedError(
+        error,
+        {
+          source: 'character_kill',
+          operation: 'replace_party_member',
+          characterId: idToKill,
+          locale: trimmedLocale,
+        },
+        'Failed to bind replacement to party'
+      );
+    } else {
+      showError(
+        getUserFacingApiErrorMessage(
+          error,
+          t,
+          'Failed to bind replacement to party'
+        )
+      );
+    }
+  };
+
+  const transferPartySeat = async (
+    activePartyId: string,
+    oldCharacterId: string,
+    newCharacterId: string
+  ) => {
+    await replacePartyMember({
+      partyId: activePartyId,
+      oldCharacterId,
+      newCharacterId,
+    });
+    await queryClient.invalidateQueries({
+      queryKey: partyKeys.detail(activePartyId),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: partyKeys.roster(),
+    });
+  };
+
+  const completePartyReplacement = async (
+    activePartyId: string,
+    idToKill: string,
+    newCharacterId: string,
+    options?: GenerateNewOptions
+  ) => {
+    try {
+      await transferPartySeat(activePartyId, idToKill, newCharacterId);
+      await setCharacterId(newCharacterId);
+      options?.onSuccess?.(newCharacterId);
+      deleteReplacedCharacter(idToKill, activePartyId);
+    } catch (error) {
+      reportPartyTransferError(error, idToKill);
+      options?.onError?.(error);
+    }
+  };
+
+  const onReplacementReady = (
+    idToKill: string,
+    newCharacterId: string,
+    options?: GenerateNewOptions
+  ) => {
+    if (!partyId) {
+      options?.onSuccess?.(newCharacterId);
+      deleteReplacedCharacter(idToKill, partyId);
+      return;
+    }
+
+    void completePartyReplacement(partyId, idToKill, newCharacterId, options);
+  };
+
   const killAndReplace = (options?: GenerateNewOptions) => {
     if (isSessionExpired) {
       return;
@@ -172,93 +286,8 @@ export function useCharacterActions({
       ...options,
       replace: true,
       select: partyId ? false : options?.select,
-      onSuccess: (newCharacterId) => {
-        const deleteOldCharacter = () => {
-          deleteCharacter.mutate(
-            { params: { path: { id: idToKill } } },
-            {
-              onSuccess: () => {
-                trackEvent('kill_character', {
-                  locale: trimmedLocale,
-                  is_authenticated: isAuthenticated,
-                  is_guest: isGuest,
-                });
-                if (partyId) {
-                  void queryClient.invalidateQueries({
-                    queryKey: partyKeys.detail(partyId),
-                  });
-                  void queryClient.invalidateQueries({
-                    queryKey: partyKeys.roster(),
-                  });
-                }
-              },
-              onError: (error: unknown) => {
-                // The replacement is already active; a failure to delete the old
-                // record is non-blocking. 404 means it was already gone.
-                if (!isApiNotFound(error) && isUnexpectedApiError(error)) {
-                  reportUnexpectedError(
-                    error,
-                    {
-                      source: 'character_kill',
-                      operation: 'delete_character',
-                      characterId: idToKill,
-                      locale: trimmedLocale,
-                    },
-                    'Failed to delete the replaced character'
-                  );
-                }
-              },
-            }
-          );
-        };
-
-        if (!partyId) {
-          options?.onSuccess?.(newCharacterId);
-          deleteOldCharacter();
-          return;
-        }
-
-        void (async () => {
-          try {
-            await replacePartyMember({
-              partyId,
-              oldCharacterId: idToKill,
-              newCharacterId,
-            });
-            await queryClient.invalidateQueries({
-              queryKey: partyKeys.detail(partyId),
-            });
-            void queryClient.invalidateQueries({
-              queryKey: partyKeys.roster(),
-            });
-            await setCharacterId(newCharacterId);
-            options?.onSuccess?.(newCharacterId);
-            deleteOldCharacter();
-          } catch (error) {
-            if (isUnexpectedApiError(error)) {
-              reportUnexpectedError(
-                error,
-                {
-                  source: 'character_kill',
-                  operation: 'replace_party_member',
-                  characterId: idToKill,
-                  locale: trimmedLocale,
-                },
-                'Failed to bind replacement to party'
-              );
-            } else {
-              showError(
-                getUserFacingApiErrorMessage(
-                  error,
-                  t,
-                  'Failed to bind replacement to party'
-                )
-              );
-            }
-            options?.onError?.(error);
-          }
-        })();
-      },
+      onSuccess: (newCharacterId) =>
+        onReplacementReady(idToKill, newCharacterId, options),
     });
   };
 
