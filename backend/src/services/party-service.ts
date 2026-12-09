@@ -197,6 +197,32 @@ function newPartyManageView(party: PartyRow): PartyManageViewPayload {
  * Join, replace, leave and kick check access here and change the seat through
  * the party membership module, which publishes their roster events.
  */
+async function takeOverEmptySystemRoomParty(
+  systemPartyId: string,
+  targetPartyId: string,
+  obrRoomId: string
+): Promise<boolean> {
+  // Re-checked under the seat locks of both parties and the room, so a scvm
+  // forged into the system party meanwhile keeps it, and neither side deadlocks.
+  return partyRepository.roomTransaction(
+    { partyIds: [systemPartyId, targetPartyId], roomId: obrRoomId },
+    async (ops) => {
+      const roomParty = await ops.findRoomParty(obrRoomId);
+      if (
+        !roomParty ||
+        roomParty.id !== systemPartyId ||
+        roomParty.ownerUserId !== OBR_ROOM_SYSTEM_OWNER_ID ||
+        roomParty._count.members > 0
+      ) {
+        return false;
+      }
+      await ops.deleteParty(roomParty.id);
+      await ops.setPartyRoom(targetPartyId, obrRoomId);
+      return true;
+    }
+  );
+}
+
 export function createPartyService(
   log: ServiceLogger,
   partyBus?: PartyEventBus
@@ -380,54 +406,42 @@ export function createPartyService(
 
       try {
         const existing = await partyRepository.getPartyByObrRoomId(obrRoomId);
-        if (existing && existing.id !== input.id) {
-          if (existing.ownerUserId === OBR_ROOM_SYSTEM_OWNER_ID) {
-            if (existing.members.length === 0) {
-              // Re-checked under the seat locks of both parties and the room, so a scvm
-              // forged into the system party meanwhile keeps it, and neither side deadlocks.
-              const replaced = await partyRepository.roomTransaction(
-                { partyIds: [existing.id, input.id], roomId: obrRoomId },
-                async (ops) => {
-                  const roomParty = await ops.findRoomParty(obrRoomId);
-                  if (
-                    !roomParty ||
-                    roomParty.id !== existing.id ||
-                    roomParty.ownerUserId !== OBR_ROOM_SYSTEM_OWNER_ID ||
-                    roomParty._count.members > 0
-                  ) {
-                    return false;
-                  }
-                  await ops.deleteParty(roomParty.id);
-                  await ops.setPartyRoom(input.id, obrRoomId);
-                  return true;
-                }
-              );
-              if (replaced) {
-                return ok({ id: input.id, obrRoomId });
-              }
-            } else {
-              return fail(
-                apiError(
-                  409,
-                  'ROOM_PARTY_HAS_MEMBERS',
-                  "Players already joined this room's party. Claim it instead, from inside the room."
-                )
-              );
-            }
-          }
-          return fail(
-            apiError(
-              409,
-              'ROOM_ALREADY_PROMOTED',
-              'This Owlbear room is already linked to another party'
-            )
-          );
-        }
         if (!existing) {
           // Unique index on obrRoomId backstops concurrent attaches (P2002 → 409).
           await partyRepository.setPartyObrRoom(input.id, obrRoomId);
+          return ok({ id: input.id, obrRoomId });
         }
-        return ok({ id: input.id, obrRoomId });
+        if (existing.id === input.id) {
+          return ok({ id: input.id, obrRoomId });
+        }
+
+        if (existing.ownerUserId === OBR_ROOM_SYSTEM_OWNER_ID) {
+          if (existing.members.length > 0) {
+            return fail(
+              apiError(
+                409,
+                'ROOM_PARTY_HAS_MEMBERS',
+                "Players already joined this room's party. Claim it instead, from inside the room."
+              )
+            );
+          }
+          const replaced = await takeOverEmptySystemRoomParty(
+            existing.id,
+            input.id,
+            obrRoomId
+          );
+          if (replaced) {
+            return ok({ id: input.id, obrRoomId });
+          }
+        }
+
+        return fail(
+          apiError(
+            409,
+            'ROOM_ALREADY_PROMOTED',
+            'This Owlbear room is already linked to another party'
+          )
+        );
       } catch (err) {
         return fail(
           unexpected(
