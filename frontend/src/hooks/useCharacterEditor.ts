@@ -1,4 +1,3 @@
-import { appHistory } from '@/router/history';
 import { INVENTORY_LIMITS, getInventoryLimitMessage } from '@/inventory/limits';
 import { trackCharacterEdited } from '@/analytics/characterAnalytics';
 import { $api, type paths } from '@/api';
@@ -62,7 +61,7 @@ const createEditorState = (locale?: string) => ({
   halted: false,
   unconfirmedSave: null as { batch: OptimisticPatch[]; body: CharacterUpdateRequest } | null,
   preSaveSnapshot: undefined as CharacterResponse | undefined,
-  navigationWaiters: [] as Array<(blocked: boolean) => void>,
+  navigationWaiters: [] as Array<(canLeave: boolean) => void>,
 });
 
 /**
@@ -367,7 +366,7 @@ export function useCharacterEditor(
           state.flushing = false;
           if (state.halted || state.pending.length === 0) {
             const waiters = state.navigationWaiters.splice(0);
-            waiters.forEach((resolve) => resolve(state.halted));
+            waiters.forEach((resolve) => resolve(!state.halted));
           }
           // Re-flush whatever is still queued (mid-flight edits, or a batch kept
           // for auto-retry) unless we've explicitly halted.
@@ -389,46 +388,44 @@ export function useCharacterEditor(
 
   const debouncedFlush = useDebouncedCallback(() => flushRef.current(), 1000);
 
-  // The provider outlives sheet routes: hold navigation until the current queue saves.
+  /**
+   * Flushes any queued edits for the active character and resolves with whether
+   * it is safe to leave the sheet (`true` when nothing is pending or the queue
+   * saved cleanly; `false` when awaiting auth, halted on error, or superseded).
+   */
+  const flushBeforeLeaving = useCallback((): Promise<boolean> => {
+    if (!characterId || readOnly) {
+      return Promise.resolve(true);
+    }
+    const state = statesRef.current.get(characterId);
+    if (!state || state.pending.length === 0) {
+      return Promise.resolve(true);
+    }
+    if (state.awaitingAuth) {
+      return Promise.resolve(false);
+    }
+    return new Promise<boolean>((resolve) => {
+      state.navigationWaiters.push(resolve);
+      flushRef.current();
+    });
+  }, [characterId, readOnly]);
+
+  // Cancel any unsettled leave-waiter if the active character changes, turns read-only, or unmounts.
   useEffect(() => {
     if (!characterId || readOnly) {
       return;
     }
-    const state = getState();
-    const waiters = state.navigationWaiters;
-    const unblock = appHistory.block({
-      enableBeforeUnload: false,
-      blockerFn: () => {
-        if (state.pending.length === 0) {
-          return false;
-        }
-        if (state.awaitingAuth) {
-          return true;
-        }
-        return new Promise<boolean>((resolve) => {
-          waiters.push(resolve);
-          flushRef.current();
-        });
-      },
-    });
+    const states = statesRef.current;
     return () => {
-      unblock();
-      waiters.splice(0).forEach((resolve) => resolve(true));
+      const state = states.get(characterId);
+      if (!state) {
+        return;
+      }
+      state.navigationWaiters.splice(0).forEach((resolve) => resolve(false));
     };
-  }, [characterId, readOnly, getState]);
+  }, [characterId, readOnly]);
 
   const hasPendingEdits = [...snapshots.values()].some((entry) => entry.pendingCount > 0);
-  useEffect(() => {
-    if (!hasPendingEdits) {
-      return;
-    }
-    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warnBeforeLeaving);
-    return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
-  }, [hasPendingEdits]);
 
   // Flush any queued edit if we unmount mid-debounce (route change, logout) so
   // the last edit isn't silently dropped.
@@ -626,6 +623,8 @@ export function useCharacterEditor(
 
   return {
     flush,
+    flushBeforeLeaving,
+    hasPendingEdits,
 
     toggleScrollUse,
     consumeAmmo,
