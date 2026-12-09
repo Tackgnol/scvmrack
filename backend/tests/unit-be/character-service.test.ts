@@ -31,6 +31,7 @@ const state = {
     | { gone: true },
   scopeCalls: [] as Array<string | null | undefined>,
   inserts: [] as Insert[],
+  transactionRooms: [] as Array<string | undefined>,
   partyFull: false,
   seatCalls: [] as Array<Record<string, unknown>>,
   giveUpCalls: [] as Array<{ partyId: string; characterId: string; reason: string }>,
@@ -93,6 +94,7 @@ function resetState(): void {
   state.scope = { classIds: [1, 2, 3, 4, 5, 6], acceptedClassIds: [1, 2, 3, 4, 5, 6], classlessEnabled: true, party: null };
   state.scopeCalls = [];
   state.inserts = [];
+  state.transactionRooms = [];
   state.partyFull = false;
   state.seatCalls = [];
   state.giveUpCalls = [];
@@ -165,7 +167,11 @@ mock.module('../../src/repositories/character-repository.js', {
         return state.deleteOthersResult;
       },
       userHasCharacters: async () => state.userHasCharactersResult,
-      transaction: async (work: (ops: unknown) => Promise<unknown>) => {
+      transaction: async (
+        work: (ops: unknown) => Promise<unknown>,
+        options?: { roomId?: string }
+      ) => {
+        state.transactionRooms.push(options?.roomId);
         const insert: Partial<Insert> = {};
         const result = await work({
           deleteCharactersOf: async (userId: string) => {
@@ -1185,4 +1191,21 @@ test('count maps an unexpected failure to 5xx CHARACTER_COUNT_FAILED', async () 
   const r = await service().count();
   assert.equal((r as any).error.statusCode, 500);
   assert.equal((r as any).error.code, 'CHARACTER_COUNT_FAILED');
+});
+
+test('room-only guest replacement passes roomId to characterRepository.transaction so the room lock precedes deletion', async () => {
+  state.userHasCharactersResult = true;
+  const r = await service().generate({
+    session: { session: { id: 'sess-guest' }, user: { id: 'guest-1', isAnonymous: true } },
+    obrRoomId: 'room-lock-1',
+    obrPlayerId: 'player-lock-1',
+    classId: 2,
+    replace: true,
+    locale: 'en',
+  });
+
+  assert.equal(r.ok, true);
+  assert.equal(state.roomCreateCalls.length, 1);
+  assert.deepEqual(state.transactionRooms, ['room-lock-1']);
+  assert.equal(state.roomCreateCalls[0]?.replaceUserId, 'guest-1');
 });

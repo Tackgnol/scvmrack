@@ -7,6 +7,10 @@ import {
   unauthorized,
 } from '../errors.js';
 import { getCharacterFull } from '../lib/get-character-full.js';
+import {
+  hasObrPlayerCharacterAccess,
+  type ObrCharacterAccessContext,
+} from '../lib/obr-character-access.js';
 import type { CharacterSheet } from '../schemas/character.js';
 import {
   buildAppliedImprovement,
@@ -56,15 +60,20 @@ function mapRuleError(error: unknown) {
   return null;
 }
 
+function forbiddenCharacter() {
+  return apiError(403, 'FORBIDDEN_CHARACTER', "You don't own this scvm");
+}
+
 export function createCharacterImprovementService(
   log: ServiceLogger,
   partyBus?: PartyEventBus
 ) {
   async function loadOwnedCharacter(
     id: string,
-    session: AppSession
+    session: AppSession,
+    obrAccess?: ObrCharacterAccessContext | null
   ): Promise<
-    | { ok: true; row: ImprovementCharacterRow }
+    | { ok: true; row: ImprovementCharacterRow; viaObrBinding: boolean }
     | { ok: false; error: ReturnType<typeof unauthorized> }
   > {
     if (!sessionUserId(session) && !sessionId(session)) {
@@ -79,13 +88,13 @@ export function createCharacterImprovementService(
         error: notFound('CHARACTER_NOT_FOUND', 'Character not found'),
       };
     }
-    if (!ownsCharacter(session, row)) {
-      return {
-        ok: false,
-        error: apiError(403, 'FORBIDDEN_CHARACTER', "You don't own this scvm"),
-      };
+    if (ownsCharacter(session, row)) {
+      return { ok: true, row, viaObrBinding: false };
     }
-    return { ok: true, row };
+    if (await hasObrPlayerCharacterAccess(id, obrAccess)) {
+      return { ok: true, row, viaObrBinding: true };
+    }
+    return { ok: false, error: forbiddenCharacter() };
   }
 
   return {
@@ -93,6 +102,7 @@ export function createCharacterImprovementService(
       id: string;
       session: AppSession;
       rawLocale?: unknown;
+      obrAccess?: ObrCharacterAccessContext | null;
     }): Promise<ServiceResult<PreviewResponse>> {
       if (!isValidUUID(input.id)) {
         return fail(badRequest('INVALID_CHARACTER_ID', 'Invalid character ID'));
@@ -100,7 +110,11 @@ export function createCharacterImprovementService(
 
       try {
         const locale = isValidLocale(input.rawLocale) ? input.rawLocale : 'en';
-        const owned = await loadOwnedCharacter(input.id, input.session);
+        const owned = await loadOwnedCharacter(
+          input.id,
+          input.session,
+          input.obrAccess
+        );
         if (!owned.ok) {
           return fail(owned.error);
         }
@@ -152,6 +166,7 @@ export function createCharacterImprovementService(
       section: ImprovementRerollSection;
       session: AppSession;
       rawLocale?: unknown;
+      obrAccess?: ObrCharacterAccessContext | null;
     }): Promise<ServiceResult<PreviewResponse>> {
       if (!isValidUUID(input.id) || !isValidUUID(input.improvementId)) {
         return fail(badRequest('INVALID_CHARACTER_ID', 'Invalid character ID'));
@@ -159,7 +174,11 @@ export function createCharacterImprovementService(
 
       try {
         const locale = isValidLocale(input.rawLocale) ? input.rawLocale : 'en';
-        const owned = await loadOwnedCharacter(input.id, input.session);
+        const owned = await loadOwnedCharacter(
+          input.id,
+          input.session,
+          input.obrAccess
+        );
         if (!owned.ok) {
           return fail(owned.error);
         }
@@ -220,6 +239,7 @@ export function createCharacterImprovementService(
       draft: ImprovementDraft;
       session: AppSession;
       rawLocale: unknown;
+      obrAccess?: ObrCharacterAccessContext | null;
     }): Promise<ServiceResult<CharacterSheet>> {
       if (!isValidUUID(input.id) || !isValidUUID(input.improvementId)) {
         return fail(badRequest('INVALID_CHARACTER_ID', 'Invalid character ID'));
@@ -227,7 +247,11 @@ export function createCharacterImprovementService(
       const locale = isValidLocale(input.rawLocale) ? input.rawLocale : 'en';
 
       try {
-        const owned = await loadOwnedCharacter(input.id, input.session);
+        const owned = await loadOwnedCharacter(
+          input.id,
+          input.session,
+          input.obrAccess
+        );
         if (!owned.ok) {
           return fail(owned.error);
         }
@@ -277,9 +301,19 @@ export function createCharacterImprovementService(
           characterId: input.id,
           improvementId: input.improvementId,
           expectedUpdatedAt: owned.row.updatedAt,
+          requiredObrBinding:
+            owned.viaObrBinding && input.obrAccess
+              ? {
+                  roomId: input.obrAccess.roomId,
+                  playerId: input.obrAccess.playerId,
+                }
+              : undefined,
           characterData: data,
           applied: applied as unknown as Prisma.InputJsonValue,
         });
+        if (result === 'forbidden') {
+          return fail(forbiddenCharacter());
+        }
         if (result === 'stale') {
           return fail(stalePreview());
         }

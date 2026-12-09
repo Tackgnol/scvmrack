@@ -297,6 +297,7 @@ const characters: FastifyPluginAsync = async (fastify): Promise<void> => {
                 id: request.params.id,
                 session: request.appSession,
                 rawLocale: request.query.locale,
+                obrAccess: readObrCharacterAccessHeaders(request.headers),
             });
 
             if (!result.ok) {
@@ -335,6 +336,7 @@ const characters: FastifyPluginAsync = async (fastify): Promise<void> => {
                 section: request.params.section,
                 session: request.appSession,
                 rawLocale: request.query.locale,
+                obrAccess: readObrCharacterAccessHeaders(request.headers),
             });
 
             if (!result.ok) {
@@ -370,6 +372,7 @@ const characters: FastifyPluginAsync = async (fastify): Promise<void> => {
                 draft: request.body.draft,
                 session: request.appSession,
                 rawLocale: request.query.locale,
+                obrAccess: readObrCharacterAccessHeaders(request.headers),
             });
 
             if (!result.ok) {

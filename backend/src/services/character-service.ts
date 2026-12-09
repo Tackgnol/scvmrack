@@ -100,16 +100,19 @@ function insertCharacter(
   }
 ): Promise<string> {
   const { obrBinding, replaceUserId } = target;
-  return characterRepository.transaction(async (ops) => {
-    if (replaceUserId) {
-      await ops.deleteCharactersOf(replaceUserId);
-    }
-    const characterId = await ops.createCharacter(data);
-    if (obrBinding) {
-      await ops.bindObrPlayer(obrBinding, characterId);
-    }
-    return characterId;
-  });
+  return characterRepository.transaction(
+    async (ops) => {
+      if (replaceUserId) {
+        await ops.deleteCharactersOf(replaceUserId);
+      }
+      const characterId = await ops.createCharacter(data);
+      if (obrBinding) {
+        await ops.bindObrPlayer(obrBinding, characterId);
+      }
+      return characterId;
+    },
+    obrBinding ? { roomId: obrBinding.roomId } : undefined
+  );
 }
 
 /**

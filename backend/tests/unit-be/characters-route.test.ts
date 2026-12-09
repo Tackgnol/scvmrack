@@ -766,3 +766,48 @@ test('POST /:id/improvements/:improvementId/apply rejects fields from another im
 
   await app.close();
 });
+
+test('Getting Better routes forward Owlbear character access headers to the improvement service', async () => {
+  resetState();
+  currentSession = { user: { id: 'user-1' } };
+  const app = await buildApp();
+  const headers = {
+    'x-obr-room-id': 'room-42',
+    'x-obr-player-id': 'player-7',
+    'x-obr-connection-id': 'conn-9',
+  };
+  const expectedObrAccess = {
+    roomId: 'room-42',
+    playerId: 'player-7',
+    connectionId: 'conn-9',
+  };
+
+  const previewRes = await app.inject({
+    method: 'POST',
+    url: `/${generatedCharacterId}/improvements/preview?locale=en`,
+    headers,
+  });
+  assert.equal(previewRes.statusCode, 200);
+
+  const rerollRes = await app.inject({
+    method: 'POST',
+    url: `/${generatedCharacterId}/improvements/d24ac091-af57-47b8-9a1f-003cf4f274b9/reroll/hp?locale=en`,
+    headers,
+  });
+  assert.equal(rerollRes.statusCode, 200);
+
+  const applyRes = await app.inject({
+    method: 'POST',
+    url: `/${generatedCharacterId}/improvements/d24ac091-af57-47b8-9a1f-003cf4f274b9/apply?locale=en`,
+    headers,
+    payload: { draft: defaultImprovementDraft() },
+  });
+  assert.equal(applyRes.statusCode, 200);
+
+  assert.equal(improvementCalls.length, 3);
+  for (const call of improvementCalls) {
+    assert.deepEqual(call.input.obrAccess, expectedObrAccess);
+  }
+
+  await app.close();
+});

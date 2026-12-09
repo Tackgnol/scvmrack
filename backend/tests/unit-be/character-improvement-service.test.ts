@@ -69,9 +69,11 @@ let applyCalls: Array<{
   characterId: string;
   improvementId: string;
   expectedUpdatedAt: Date;
+  requiredObrBinding?: { roomId: string; playerId: string };
   characterData: Prisma.CharacterUpdateInput;
   applied: Prisma.InputJsonValue;
 }> = [];
+let applyOutcomeOverride: 'applied' | 'missing' | 'stale' | 'forbidden' | null = null;
 let classAbilities: Array<{
   key: string;
   id: number;
@@ -87,6 +89,8 @@ let rollQueue: RollResult[] = [];
 let rollCalls: string[] = [];
 let getFullCalls: Array<{ id: string; locale: string }> = [];
 let translationCalls: Array<{ locale: string; keys: string[] }> = [];
+let obrPlayerBinding: { characterId: string } | null = null;
+let obrBindingLookups: Array<{ roomId: string; playerId: string }> = [];
 
 function resetState(): void {
   characterRow = defaultCharacterRow();
@@ -95,6 +99,7 @@ function resetState(): void {
   notificationLookupError = null;
   createCalls = 0;
   applyCalls = [];
+  applyOutcomeOverride = null;
   classAbilities = [];
   classRule = 'book';
   classNoteKey = null;
@@ -103,6 +108,8 @@ function resetState(): void {
   rollCalls = [];
   getFullCalls = [];
   translationCalls = [];
+  obrPlayerBinding = null;
+  obrBindingLookups = [];
 }
 
 function enqueuePreviewRolls(): void {
@@ -203,10 +210,20 @@ mock.module('../../src/repositories/character-improvement-repository.js', {
         characterId: string;
         improvementId: string;
         expectedUpdatedAt: Date;
+        requiredObrBinding?: { roomId: string; playerId: string };
         characterData: Prisma.CharacterUpdateInput;
         applied: Prisma.InputJsonValue;
       }) => {
         applyCalls.push(input);
+        if (applyOutcomeOverride) {
+          return applyOutcomeOverride;
+        }
+        if (
+          input.requiredObrBinding &&
+          obrPlayerBinding?.characterId !== input.characterId
+        ) {
+          return 'forbidden';
+        }
         if (!activeImprovement || activeImprovement.appliedAt !== null) {
           return 'missing';
         }
@@ -256,6 +273,17 @@ mock.module('../../src/repositories/character-repository.js', {
       return characterIds.map(characterId => ({ characterId, partyIds: ['room-party'] }));
     },
   } },
+});
+
+mock.module('../../src/lib/obr-bindings-db.js', {
+  namedExports: {
+    obrBindingsDb: {
+      getPlayerBinding: async (roomId: string, playerId: string) => {
+        obrBindingLookups.push({ roomId, playerId });
+        return obrPlayerBinding;
+      },
+    },
+  },
 });
 
 const { createCharacterImprovementService } = await import(
@@ -681,4 +709,149 @@ test('random abilities are numbered by their place in the pool, fixed ones never
     added: { key: 'pool.b', rollValue: 1, roll: { source: 'server', total: 1 } },
   });
   assert.equal(rollCalls.at(-1), '1d2');
+});
+
+test('Owlbear player binding grants Getting Better preview, reroll, and apply access', async () => {
+  resetState();
+  const nonOwnerSession = {
+    user: { id: 'other-user', isAnonymous: true },
+    session: { id: 'other-session' },
+  };
+  const obrAccess = { roomId: 'room-1', playerId: 'player-1' };
+  obrPlayerBinding = { characterId };
+  enqueuePreviewRolls();
+  const service = createCharacterImprovementService(log);
+
+  const preview = await service.getOrCreatePreview({
+    id: characterId,
+    session: nonOwnerSession,
+    rawLocale: 'en',
+    obrAccess,
+  });
+  assert.equal(preview.ok, true);
+  assert.deepEqual(obrBindingLookups, [{ roomId: 'room-1', playerId: 'player-1' }]);
+
+  rollQueue = [{ total: 18 }, { total: 4 }];
+  const rerolled = await service.rerollSection({
+    id: characterId,
+    improvementId,
+    section: 'hp',
+    session: nonOwnerSession,
+    rawLocale: 'en',
+    obrAccess,
+  });
+  assert.equal(rerolled.ok, true);
+
+  const draft = activeImprovement?.rolledDraft as ImprovementDraft;
+  const applied = await service.apply({
+    id: characterId,
+    improvementId,
+    draft,
+    session: nonOwnerSession,
+    rawLocale: 'en',
+    obrAccess,
+  });
+  assert.equal(applied.ok, true);
+  assert.equal(applyCalls.length, 1);
+  assert.deepEqual(applyCalls[0].requiredObrBinding, {
+    roomId: 'room-1',
+    playerId: 'player-1',
+  });
+});
+
+test('apply revokes with 403 if an Owlbear player binding is cleared or reassigned before the write commits', async () => {
+  resetState();
+  const nonOwnerSession = {
+    user: { id: 'other-user', isAnonymous: true },
+    session: { id: 'other-session' },
+  };
+  const obrAccess = { roomId: 'room-1', playerId: 'player-1' };
+  obrPlayerBinding = { characterId };
+  enqueuePreviewRolls();
+  const published: unknown[] = [];
+  const bus = createInMemoryPartyEventBus();
+  bus.publish = (_partyId, event) => {
+    published.push(event);
+  };
+  const service = createCharacterImprovementService(log, bus);
+
+  const preview = await service.getOrCreatePreview({
+    id: characterId,
+    session: nonOwnerSession,
+    rawLocale: 'en',
+    obrAccess,
+  });
+  assert.equal(preview.ok, true);
+  const draft = activeImprovement?.rolledDraft as ImprovementDraft;
+
+  // Simulate binding revocation landing after loadOwnedCharacter passes and before applyInTransaction commits.
+  applyOutcomeOverride = 'forbidden';
+  const result = await service.apply({
+    id: characterId,
+    improvementId,
+    draft,
+    session: nonOwnerSession,
+    rawLocale: 'en',
+    obrAccess,
+  });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.ok ? '' : result.error.statusCode, 403);
+  assert.equal(result.ok ? '' : result.error.code, 'FORBIDDEN_CHARACTER');
+  assert.deepEqual(applyCalls[0].requiredObrBinding, {
+    roomId: 'room-1',
+    playerId: 'player-1',
+  });
+  assert.equal(activeImprovement?.appliedAt, null);
+  assert.equal(getFullCalls.length, 0);
+  assert.equal(published.length, 0);
+});
+
+test('session owner apply does not require Owlbear binding revalidation even when headers are present', async () => {
+  resetState();
+  const draft = await createPreview();
+  const service = createCharacterImprovementService(log);
+
+  const result = await service.apply({
+    id: characterId,
+    improvementId,
+    draft,
+    session,
+    rawLocale: 'en',
+    obrAccess: { roomId: 'room-1', playerId: 'player-1' },
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(applyCalls[0].requiredObrBinding, undefined);
+});
+
+test('Getting Better rejects mismatched Owlbear bindings with 403 and unauthenticated callers with 401', async () => {
+  resetState();
+  const nonOwnerSession = {
+    user: { id: 'other-user', isAnonymous: false },
+    session: { id: 'other-session' },
+  };
+  const obrAccess = { roomId: 'room-1', playerId: 'player-1' };
+  obrPlayerBinding = { characterId: '11111111-1111-4111-8111-111111111111' };
+  const service = createCharacterImprovementService(log);
+
+  const mismatched = await service.getOrCreatePreview({
+    id: characterId,
+    session: nonOwnerSession,
+    obrAccess,
+  });
+  assert.equal(mismatched.ok, false);
+  assert.equal(mismatched.ok ? '' : mismatched.error.statusCode, 403);
+  assert.equal(mismatched.ok ? '' : mismatched.error.code, 'FORBIDDEN_CHARACTER');
+  assert.equal(createCalls, 0);
+
+  obrPlayerBinding = { characterId };
+  const unauthenticated = await service.getOrCreatePreview({
+    id: characterId,
+    session: null,
+    obrAccess,
+  });
+  assert.equal(unauthenticated.ok, false);
+  assert.equal(unauthenticated.ok ? '' : unauthenticated.error.statusCode, 401);
+  assert.equal(createCalls, 0);
 });
