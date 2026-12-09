@@ -256,3 +256,118 @@ test('applyOptimisticPatch handles scrolls', () => {
     const r2 = applyOptimisticPatch(r1, { kind: 'toggle-scroll-use', equipmentIndex: 0, useIndex: 1 });
     expect(r2.equipment![0].uses![1]).toBe(false);
 });
+
+test('applyOptimisticPatch leaves original snapshots immutable across inventory, equip, scroll, and ammo patches', () => {
+    const uses = [false, true, false, false];
+    const snapshot = {
+        id: 'char-1',
+        name: 'Snapshot',
+        equipment: [
+            { key: 'weapons.axe', name: 'Axe' },
+            { key: 'scroll.rot', name: 'Rot', uses },
+            { key: 'equipment.arrows', name: 'Arrows', amount: 2 },
+            { key: 'armor.chain', name: 'Chain' },
+        ],
+        storage: [
+            { key: 'equipment.rope', name: 'Rope' },
+            { key: 'equipment.lantern', name: 'Lantern' },
+        ],
+        equippedWeapons: [
+            { key: 'weapons.dagger', name: 'Dagger' },
+            { key: 'weapons.club', name: 'Club' },
+        ],
+        equippedArmor: { key: 'armor.leather', name: 'Leather' },
+        abilities: [],
+        modifiers: [],
+    } as any as CharacterResponse;
+    const before = structuredClone(snapshot);
+
+    applyOptimisticPatch(snapshot, { kind: 'move-to-storage', equipmentIndex: 0 });
+    applyOptimisticPatch(snapshot, { kind: 'move-to-equipment', storageIndex: 0, equipmentPosition: 1 });
+    applyOptimisticPatch(snapshot, { kind: 'swap-equipment-storage', equipmentIndex: 1, storageIndex: 1 });
+    applyOptimisticPatch(snapshot, { kind: 'toggle-scroll-use', equipmentIndex: 1, useIndex: 0 });
+    applyOptimisticPatch(snapshot, { kind: 'ammo-use', equipmentIndex: 2 });
+    applyOptimisticPatch(snapshot, { kind: 'equip-weapon', equipmentIndex: 0, slotIndex: 0 });
+    applyOptimisticPatch(snapshot, { kind: 'unequip-weapon', slotIndex: 0 });
+    applyOptimisticPatch(snapshot, { kind: 'equip-armor', equipmentIndex: 3 });
+    applyOptimisticPatch(snapshot, { kind: 'unequip-armor' });
+
+    expect(snapshot).toEqual(before);
+    expect(uses).toEqual([false, true, false, false]);
+});
+
+test('applyOptimisticPatch returns the exact snapshot on no-op inventory, scroll, ammo, and equip operations', () => {
+    const emptyProjection = {
+        ...baseCharacter,
+        equippedWeapons: [null, {}, { description: '', tags: [] }],
+        equippedArmor: {},
+    } as any as CharacterResponse;
+
+    expect(applyOptimisticPatch(baseCharacter, { kind: 'move-to-storage', equipmentIndex: -1 })).toBe(baseCharacter);
+    expect(applyOptimisticPatch(baseCharacter, { kind: 'move-to-storage', equipmentIndex: 5 })).toBe(baseCharacter);
+    expect(applyOptimisticPatch(baseCharacter, { kind: 'swap-equipment-storage', equipmentIndex: 9, storageIndex: 0 })).toBe(baseCharacter);
+    expect(applyOptimisticPatch(baseCharacter, { kind: 'swap-equipment-storage', equipmentIndex: 0, storageIndex: -1 })).toBe(baseCharacter);
+    expect(applyOptimisticPatch(baseCharacter, { kind: 'toggle-scroll-use', equipmentIndex: 9, useIndex: 0 })).toBe(baseCharacter);
+    expect(applyOptimisticPatch(baseCharacter, { kind: 'ammo-use', equipmentIndex: 9 })).toBe(baseCharacter);
+    expect(applyOptimisticPatch(baseCharacter, { kind: 'equip-weapon', equipmentIndex: 9, slotIndex: 0 })).toBe(baseCharacter);
+    expect(applyOptimisticPatch(baseCharacter, { kind: 'equip-armor', equipmentIndex: 9 })).toBe(baseCharacter);
+    expect(applyOptimisticPatch(emptyProjection, { kind: 'unequip-weapon', slotIndex: 0 })).toBe(emptyProjection);
+    expect(applyOptimisticPatch(emptyProjection, { kind: 'unequip-weapon', slotIndex: 1 })).toBe(emptyProjection);
+    expect(applyOptimisticPatch(emptyProjection, { kind: 'unequip-weapon', slotIndex: 2 })).toBe(emptyProjection);
+    expect(applyOptimisticPatch(emptyProjection, { kind: 'unequip-armor' })).toBe(emptyProjection);
+});
+
+test('applyOptimisticPatch preserves item ordering and compacts empty weapon slots on unequip', () => {
+    const dagger = { key: 'weapons.dagger', name: 'Dagger' };
+    const sword = { key: 'weapons.sword', name: 'Sword' };
+    const mace = { key: 'weapons.mace', name: 'Mace' };
+    const rope = { key: 'equipment.rope', name: 'Rope' };
+    const lantern = { key: 'equipment.lantern', name: 'Lantern' };
+
+    const character = {
+        ...baseCharacter,
+        equipment: [mace, rope],
+        storage: [lantern],
+        equippedWeapons: [dagger, null, {}, sword],
+    } as any as CharacterResponse;
+
+    // Equipping into an occupied slot returns the displaced weapon to the end of equipment.
+    const replaced = applyOptimisticPatch(character, {
+        kind: 'equip-weapon',
+        equipmentIndex: 0,
+        slotIndex: 0,
+    });
+    expect(replaced.equipment).toEqual([rope, dagger]);
+    expect(replaced.equippedWeapons?.[0]).toEqual(mace);
+    expect(replaced.equippedWeapons?.[3]).toEqual(sword);
+
+    // Equipping into an empty placeholder slot does not push the placeholder into equipment.
+    const intoPlaceholder = applyOptimisticPatch(character, {
+        kind: 'equip-weapon',
+        equipmentIndex: 0,
+        slotIndex: 2,
+    });
+    expect(intoPlaceholder.equipment).toEqual([rope]);
+    expect(intoPlaceholder.equippedWeapons?.[2]).toEqual(mace);
+
+    // Unequipping compacts null and {} slots out of equippedWeapons and appends the weapon to equipment.
+    const unequipped = applyOptimisticPatch(character, {
+        kind: 'unequip-weapon',
+        slotIndex: 0,
+    });
+    expect(unequipped.equippedWeapons).toEqual([sword]);
+    expect(unequipped.equipment).toEqual([mace, rope, dagger]);
+
+    // Moving from storage with omitted position or position === length appends after existing items.
+    const appendedOmitted = applyOptimisticPatch(character, {
+        kind: 'move-to-equipment',
+        storageIndex: 0,
+    });
+    expect(appendedOmitted.equipment).toEqual([mace, rope, lantern]);
+    const appendedAtLength = applyOptimisticPatch(character, {
+        kind: 'move-to-equipment',
+        storageIndex: 0,
+        equipmentPosition: 2,
+    });
+    expect(appendedAtLength.equipment).toEqual([mace, rope, lantern]);
+});
