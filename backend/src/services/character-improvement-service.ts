@@ -60,6 +60,10 @@ function mapRuleError(error: unknown) {
   return null;
 }
 
+function forbiddenCharacter() {
+  return apiError(403, 'FORBIDDEN_CHARACTER', "You don't own this scvm");
+}
+
 export function createCharacterImprovementService(
   log: ServiceLogger,
   partyBus?: PartyEventBus
@@ -69,7 +73,7 @@ export function createCharacterImprovementService(
     session: AppSession,
     obrAccess?: ObrCharacterAccessContext | null
   ): Promise<
-    | { ok: true; row: ImprovementCharacterRow }
+    | { ok: true; row: ImprovementCharacterRow; viaObrBinding: boolean }
     | { ok: false; error: ReturnType<typeof unauthorized> }
   > {
     if (!sessionUserId(session) && !sessionId(session)) {
@@ -84,16 +88,13 @@ export function createCharacterImprovementService(
         error: notFound('CHARACTER_NOT_FOUND', 'Character not found'),
       };
     }
-    if (
-      !ownsCharacter(session, row) &&
-      !(await hasObrPlayerCharacterAccess(id, obrAccess))
-    ) {
-      return {
-        ok: false,
-        error: apiError(403, 'FORBIDDEN_CHARACTER', "You don't own this scvm"),
-      };
+    if (ownsCharacter(session, row)) {
+      return { ok: true, row, viaObrBinding: false };
     }
-    return { ok: true, row };
+    if (await hasObrPlayerCharacterAccess(id, obrAccess)) {
+      return { ok: true, row, viaObrBinding: true };
+    }
+    return { ok: false, error: forbiddenCharacter() };
   }
 
   return {
@@ -300,9 +301,19 @@ export function createCharacterImprovementService(
           characterId: input.id,
           improvementId: input.improvementId,
           expectedUpdatedAt: owned.row.updatedAt,
+          requiredObrBinding:
+            owned.viaObrBinding && input.obrAccess
+              ? {
+                  roomId: input.obrAccess.roomId,
+                  playerId: input.obrAccess.playerId,
+                }
+              : undefined,
           characterData: data,
           applied: applied as unknown as Prisma.InputJsonValue,
         });
+        if (result === 'forbidden') {
+          return fail(forbiddenCharacter());
+        }
         if (result === 'stale') {
           return fail(stalePreview());
         }

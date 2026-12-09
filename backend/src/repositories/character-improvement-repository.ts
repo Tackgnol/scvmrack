@@ -3,6 +3,7 @@ import prisma from '../lib/prisma.js';
 import type { AbilityGrants } from '../lib/class-grants.js';
 import type { AbilityOrder } from '../lib/ability-order.js';
 import type { GettingBetterRule } from '../lib/getting-better-types.js';
+import { advisoryLock } from './advisory-lock.js';
 import { characterVersionGuard } from './character-tx.js';
 
 export type ImprovementCharacterRow = {
@@ -59,6 +60,7 @@ export type ApplyImprovementInput = {
   characterId: string;
   improvementId: string;
   expectedUpdatedAt: Date;
+  requiredObrBinding?: { roomId: string; playerId: string };
   characterData: Prisma.CharacterUpdateInput;
   applied: Prisma.InputJsonValue;
 };
@@ -180,9 +182,29 @@ export const characterImprovementRepository = {
     return { ...latest, abilities };
   },
 
-  async applyInTransaction(input: ApplyImprovementInput): Promise<'applied' | 'missing' | 'stale'> {
+  async applyInTransaction(
+    input: ApplyImprovementInput
+  ): Promise<'applied' | 'missing' | 'stale' | 'forbidden'> {
     try {
       return await prisma.$transaction(async (tx) => {
+        if (input.requiredObrBinding) {
+          // Serialize with room binding mutations so an unbind/reassignment
+          // revokes an in-flight Owlbear-authorized apply before it writes.
+          await advisoryLock(tx, 'room', input.requiredObrBinding.roomId);
+          const binding = await tx.obrPlayerCharacterBinding.findUnique({
+            where: {
+              obrRoomId_obrPlayerId: {
+                obrRoomId: input.requiredObrBinding.roomId,
+                obrPlayerId: input.requiredObrBinding.playerId,
+              },
+            },
+            select: { characterId: true },
+          });
+          if (binding?.characterId !== input.characterId) {
+            return 'forbidden' as const;
+          }
+        }
+
         const improvement = await tx.characterImprovement.updateMany({
           where: {
             id: input.improvementId,
