@@ -96,17 +96,20 @@ export function ClassGate({
 
   // Keyed on primitive locale + scope values (never `t` or object identity) so i18n
   // warm-up or re-renders never abort and restart an in-flight class fetch.
-  const { data, isError, isFetching, refetch } = useQuery({
+  const { data, isError, isFetchedAfterMount, isFetching, isSuccess, refetch } = useQuery({
     queryKey: ['characters', 'classes', locale, scope.kind, scopeId],
     queryFn: ({ signal }) => loadClassesWithTimeout(locale, scope, signal, loadTimeoutMs),
     staleTime: 0,
+    refetchOnMount: 'always',
     retry: false,
     refetchOnWindowFocus: false,
   });
 
-  const list = data ?? null;
+  // Never show cached choices from an earlier mount (e.g. after returning from CLASS_NOT_AVAILABLE)
+  // until this gate's own request succeeds.
+  const list = isFetchedAfterMount && isSuccess && !isFetching ? data : null;
   const classes = list?.classes ?? null;
-  const loadFailed = isError && !isFetching;
+  const loadFailed = isFetchedAfterMount && isError && !isFetching;
 
   return (
     <Box sx={styles.root}>

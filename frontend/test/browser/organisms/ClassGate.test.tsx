@@ -26,8 +26,7 @@ const classes = {
   classlessEnabled: true,
 };
 
-function renderWithQuery(ui: ReactNode) {
-  const queryClient = new QueryClient();
+function renderWithQuery(ui: ReactNode, queryClient = new QueryClient()) {
   return render(
     <BrowserTestProvider>
       <QueryClientProvider client={queryClient}>
@@ -155,6 +154,63 @@ describe('ClassGate', () => {
     await userEvent.click(page.getByRole('button', { name: /retry/i }));
 
     await expect.element(page.getByText('Esoteric Hermit')).toBeVisible();
+    expect(fetchClasses).toHaveBeenCalledTimes(2);
+  });
+
+  it('hides seeded stale pool choices until a delayed refresh succeeds', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(['characters', 'classes', 'en', 'party-invite', 'tok-1'], classes);
+
+    let resolveRefresh!: (value: typeof classes) => void;
+    vi.mocked(fetchClasses).mockImplementationOnce(
+      () => new Promise((resolve) => {
+        resolveRefresh = resolve;
+      }),
+    );
+
+    renderWithQuery(
+      <ClassGate onPick={onPick} busy={false} scope={{ kind: 'party-invite', inviteToken: 'tok-1' }} />,
+      queryClient,
+    );
+
+    await expect.element(page.getByRole('progressbar')).toBeVisible();
+    await expect.element(page.getByText('Esoteric Hermit')).not.toBeInTheDocument();
+    await expect.element(page.getByText('Fanged Deserter')).not.toBeInTheDocument();
+
+    resolveRefresh({
+      classes: [{ id: 2, name: 'Fanged Deserter', description: 'Bites first.' }],
+      classlessEnabled: true,
+    });
+
+    await expect.element(page.getByText('Fanged Deserter')).toBeVisible();
+    await expect.element(page.getByText('Esoteric Hermit')).not.toBeInTheDocument();
+  });
+
+  it('keeps seeded stale pool choices hidden when the refresh fails and recovers on retry', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(['characters', 'classes', 'en', 'party-invite', 'tok-1'], classes);
+
+    const updatedPool = {
+      classes: [{ id: 2, name: 'Fanged Deserter', description: 'Bites first.' }],
+      classlessEnabled: true,
+    };
+    vi.mocked(fetchClasses)
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(updatedPool);
+
+    renderWithQuery(
+      <ClassGate onPick={onPick} busy={false} scope={{ kind: 'party-invite', inviteToken: 'tok-1' }} />,
+      queryClient,
+    );
+
+    await expect.element(page.getByText(/failed to load classes/i)).toBeVisible();
+    await expect.element(page.getByText('Esoteric Hermit')).not.toBeInTheDocument();
+    await expect.element(page.getByText('Fanged Deserter')).not.toBeInTheDocument();
+
+    await userEvent.click(page.getByRole('button', { name: /retry/i }));
+
+    await expect.element(page.getByText('Fanged Deserter')).toBeVisible();
+    await expect.element(page.getByText('Esoteric Hermit')).not.toBeInTheDocument();
     expect(fetchClasses).toHaveBeenCalledTimes(2);
   });
 });
