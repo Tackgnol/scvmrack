@@ -3,11 +3,21 @@ import { unwrapApiResult } from '@/api/clientResult';
 import { getApiErrorCode, getApiErrorStatus } from '@/utils/errorUtils';
 
 describe('unwrapApiResult', () => {
-  it('returns data for a resolved ok result and preserves undefined for 204 responses', async () => {
+  it('returns data for a resolved ok result and preserves undefined for 204 responses by default', async () => {
     await expect(unwrapApiResult({ data: { id: 1 }, response: new Response(null, { status: 200 }) }, 'fallback')).resolves.toEqual({
       id: 1,
     });
     await expect(unwrapApiResult({ data: undefined, response: new Response(null, { status: 204 }) }, 'fallback')).resolves.toBeUndefined();
+  });
+
+  it('rejects empty 2xx results with the fallback message when requireData is set', async () => {
+    await expect(
+      unwrapApiResult(
+        { data: undefined, response: new Response(null, { status: 204 }) },
+        'Empty response fallback',
+        { requireData: true },
+      ),
+    ).rejects.toThrow('Empty response fallback');
   });
 
   it('throws ApiClientError on error responses when not aborted', async () => {
@@ -28,11 +38,19 @@ describe('unwrapApiResult', () => {
     controller.abort();
 
     await expect(
-      unwrapApiResult({ error: { message: 'fail' }, response: new Response(null, { status: 500 }) }, 'fallback', controller.signal),
+      unwrapApiResult(
+        { error: { message: 'fail' }, response: new Response(null, { status: 500 }) },
+        'fallback',
+        { signal: controller.signal },
+      ),
     ).rejects.toSatisfy((err: unknown) => err instanceof DOMException && err.name === 'AbortError');
 
     await expect(
-      unwrapApiResult(Promise.reject(new SyntaxError('Unexpected end of JSON input')), 'fallback', controller.signal),
+      unwrapApiResult(
+        Promise.reject(new SyntaxError('Unexpected end of JSON input')),
+        'fallback',
+        { signal: controller.signal },
+      ),
     ).rejects.toSatisfy((err: unknown) => err instanceof DOMException && err.name === 'AbortError');
   });
 
@@ -41,7 +59,7 @@ describe('unwrapApiResult', () => {
     const parseError = new SyntaxError('Unexpected token');
 
     await expect(
-      unwrapApiResult(Promise.reject(parseError), 'fallback', controller.signal),
+      unwrapApiResult(Promise.reject(parseError), 'fallback', { signal: controller.signal }),
     ).rejects.toBe(parseError);
   });
 });

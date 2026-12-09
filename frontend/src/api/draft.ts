@@ -93,7 +93,7 @@ export async function createDraft(
       signal,
     }),
     "Failed to roll a draft",
-    signal,
+    { signal, requireData: true },
   );
   // shortcut: the preview schema marks every field optional while the sheet's Character type doesn't.
   return data as DraftResponse;
@@ -113,7 +113,7 @@ export async function rerollDraftSection(
       signal,
     }),
     "Failed to re-roll",
-    signal,
+    { signal, requireData: true },
   );
   return data as DraftResponse;
 }
@@ -132,7 +132,7 @@ export async function confirmDraft(
       signal,
     }),
     "Failed to create character",
-    signal,
+    { signal, requireData: true },
   );
   return data as CharacterResponse;
 }
@@ -148,7 +148,7 @@ export async function fetchClasses(
       signal,
     }),
     "Failed to load classes",
-    signal,
+    { signal, requireData: true },
   );
   return data as ClassList;
 }

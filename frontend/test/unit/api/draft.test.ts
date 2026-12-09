@@ -112,4 +112,18 @@ describe('draft API adapter', () => {
         getApiErrorCode(err) === 'CLASS_NOT_AVAILABLE',
     );
   });
+
+  it('rejects empty 2xx responses with each draft operation fallback message', async () => {
+    const emptyOk = () => new Response(null, { status: 204 });
+    fetchMock
+      .mockResolvedValueOnce(emptyOk())
+      .mockResolvedValueOnce(emptyOk())
+      .mockResolvedValueOnce(emptyOk())
+      .mockResolvedValueOnce(emptyOk());
+
+    await expect(createDraft({ classId: 1 }, 'en')).rejects.toThrow('Failed to roll a draft');
+    await expect(rerollDraftSection(draft, 'stats', 'en')).rejects.toThrow('Failed to re-roll');
+    await expect(confirmDraft(draft, 'en')).rejects.toThrow('Failed to create character');
+    await expect(fetchClasses('en')).rejects.toThrow('Failed to load classes');
+  });
 });

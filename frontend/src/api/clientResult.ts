@@ -29,11 +29,18 @@ export type UntypedApiClient = {
   ) => Promise<ApiResult<T>>;
 };
 
+export type UnwrapApiOptions = {
+  signal?: AbortSignal;
+  /** Reject 2xx responses that resolved without a body (e.g. 204 / empty 200) using `fallbackMessage`. */
+  requireData?: boolean;
+};
+
 export async function unwrapApiResult<T>(
   resultOrPromise: ApiResult<T> | Promise<ApiResult<T>>,
   fallbackMessage: string,
-  signal?: AbortSignal,
+  options?: UnwrapApiOptions,
 ): Promise<T> {
+  const signal = options?.signal;
   let result: ApiResult<T>;
   try {
     result = await resultOrPromise;
@@ -50,6 +57,9 @@ export async function unwrapApiResult<T>(
   const responseOk = result.response?.ok ?? !result.error;
   if (result.error || !responseOk) {
     throw toApiClientError(result.error, result.response, fallbackMessage);
+  }
+  if (options?.requireData && result.data === undefined) {
+    throw new Error(fallbackMessage);
   }
 
   return result.data as T;
