@@ -18,9 +18,9 @@ mock.module('../../src/repositories/party-repository.js', {
   namedExports: { partyRepository: {} },
 });
 
-mock.module('../../src/lib/obr-bindings-db.js', {
+mock.module('../../src/repositories/obr-bindings-repository.js', {
   namedExports: {
-    obrBindingsDb: {
+    obrBindingsRepository: {
       filterCharacterIdsInRoom: async (ids: string[]) =>
         ids.filter((id) => boundIds.has(id)),
     },
