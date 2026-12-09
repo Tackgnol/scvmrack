@@ -475,14 +475,15 @@ function calculateEncumbrance(
 // ── Computed modifiers (mirrors resolve_character_computed_modifiers) ─────────
 
 function buildMod(
-  mod: Record<string, unknown>,
+  value: unknown,
   origin: ComputedModifier['origin'],
   originKey: string,
   originName: string,
 ): ComputedModifier | null {
-  if (typeof mod !== 'object' || mod === null || Array.isArray(mod)) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return null;
   }
+  const mod = value as Record<string, unknown>;
   const exclude = Array.isArray(mod.exclude) ? (mod.exclude as string[]) : undefined;
   return {
     value: typeof mod.value === 'number' ? mod.value : 0,
@@ -495,70 +496,55 @@ function buildMod(
   };
 }
 
-async function resolveComputedModifiers(
-  equippedArmor: Item | null,
-  equippedWeapons: Item[],
-  equipment: Item[],
-  classId: number | null,
-  abilities: Item[],
-  locale: string,
+function resolveItemMods(
+  item: Item,
+  key: string | null,
+  origin: 'armor' | 'weapon',
+  catalog: ReadonlyMap<string, { modifiers: unknown }>,
   translations: TranslationMap,
-  weaponMap: Map<string, WeaponCatalog>,
-  armorMap: Map<string, ArmorCatalog>,
-  petMap: Map<string, PetCatalog>,
-  encumbrance: number,
-  maxEncumbrance: number,
-): Promise<ComputedModifier[]> {
+): ComputedModifier[] {
+  const entry = key ? catalog.get(key) : undefined;
+  const mods = entry ? entry.modifiers : item.modifiers;
+  if (!Array.isArray(mods)) {
+    return [];
+  }
+
+  let originKey = key ?? `custom.${origin}`;
+  let originName = typeof item.name === 'string' ? item.name : key ?? `Custom ${origin}`;
+  if (key && entry) {
+    originKey = `${origin}.${key}`;
+    originName = translate(translations, key) ?? key;
+  }
+
   const result: ComputedModifier[] = [];
-  // Modifiers whose label a GM already wrote in the reader's language; the Book-source
-  // translation pass below must leave them alone, or a GM's "Strong" could pick up a Book string.
-  const authoredLabels = new Set<ComputedModifier>();
-
-  // 1. Armor modifiers
-  if (equippedArmor !== null) {
-    const key = typeof equippedArmor.key === 'string' && equippedArmor.key ? equippedArmor.key : null;
-    if (key) {
-      const catalogArmor = armorMap.get(key) ?? null;
-      const mods: unknown[] = catalogArmor
-        ? (Array.isArray(catalogArmor.modifiers) ? catalogArmor.modifiers : [])
-        : (Array.isArray(equippedArmor.modifiers) ? (equippedArmor.modifiers as unknown[]) : []);
-
-      const armorName = catalogArmor
-        ? (translate(translations, key) ?? key)
-        : ((typeof equippedArmor.name === 'string' ? equippedArmor.name : null) ?? key ?? 'Custom armor');
-
-      const originKey = catalogArmor ? `armor.${key}` : (key ?? 'custom.armor');
-      for (const m of mods) {
-        const built = buildMod(m as Record<string, unknown>, 'armor', originKey, armorName);
-        if (built) {
-          result.push(built);
-        }
-      }
+  for (const mod of mods) {
+    const built = buildMod(mod, origin, originKey, originName);
+    if (built) {
+      result.push(built);
     }
   }
+  return result;
+}
 
-  // 2. Weapon modifiers
-  for (const ew of equippedWeapons) {
-    const key = typeof ew.key === 'string' && ew.key ? ew.key : null;
-    const catalogWeapon = key ? weaponMap.get(key) ?? null : null;
-    const mods: unknown[] = catalogWeapon
-      ? (Array.isArray(catalogWeapon.modifiers) ? catalogWeapon.modifiers : [])
-      : (Array.isArray(ew.modifiers) ? (ew.modifiers as unknown[]) : []);
-
-    const weaponName = catalogWeapon
-      ? (translate(translations, key!) ?? key!)
-      : ((typeof ew.name === 'string' ? ew.name : null) ?? key ?? 'Custom weapon');
-
-    const originKey = catalogWeapon ? `weapon.${key!}` : (key ?? 'custom.weapon');
-    for (const m of mods) {
-      const built = buildMod(m as Record<string, unknown>, 'weapon', originKey, weaponName);
-      if (built) {
-        result.push(built);
-      }
-    }
+function resolveArmorMods(
+  armor: Item | null,
+  catalog: Map<string, ArmorCatalog>,
+  translations: TranslationMap,
+): ComputedModifier[] {
+  // Unlike weapons, armor without a key does not contribute stored modifiers.
+  const key = armor && itemKey(armor);
+  if (!armor || !key) {
+    return [];
   }
+  return resolveItemMods(armor, key, 'armor', catalog, translations);
+}
 
-  // 3. Pet buffs
+function resolvePetBuffs(
+  equipment: Item[],
+  petMap: Map<string, PetCatalog>,
+  translations: TranslationMap,
+): ComputedModifier[] {
+  const result: ComputedModifier[] = [];
   for (const item of equipment) {
     const key = typeof item.key === 'string' ? item.key : '';
     if (!(key.startsWith('pet.') || key.startsWith('pets.'))) {
@@ -574,45 +560,67 @@ async function resolveComputedModifiers(
       continue;
     }
 
-    const buffs = Array.isArray(pet.buff) ? (pet.buff as unknown[]) : [];
+    const buffs = Array.isArray(pet.buff) ? pet.buff : [];
     const petName = translate(translations, key) ?? key;
     for (const b of buffs) {
-      const built = buildMod(b as Record<string, unknown>, 'pet', `pet.${key}`, petName);
+      const built = buildMod(b, 'pet', `pet.${key}`, petName);
       if (built) {
         result.push(built);
       }
     }
   }
 
-  // 4. Class ability modifiers
-  if (classId !== null) {
-    const abilityKeys = abilities
-      .map(ab => typeof ab.key === 'string' ? ab.key : null)
-      .filter((k): k is string => k !== null);
+  return result;
+}
 
-    if (abilityKeys.length > 0) {
-      const cams = await catalogRepository.findClassAbilityModifiers(classId, abilityKeys);
-      for (const cam of cams) {
-        const authored = isCustomClassKey(cam.abilityKey);
-        const label = authored ? (translate(translations, cam.abilityKey) ?? cam.source) : cam.source;
-        const modifier: ComputedModifier = {
-          value: cam.value,
-          source: label,
-          statistic: modifierStatistic(cam.statistic),
-          exclude: Array.isArray(cam.exclude) ? (cam.exclude as string[]) : [],
-          origin: 'system',
-          originKey: `class_ability.${cam.abilityKey}`,
-          originName: label,
-        };
-        result.push(modifier);
-        if (authored) {
-          authoredLabels.add(modifier);
-        }
-      }
+async function resolveClassAbilityMods(
+  classId: number | null,
+  abilities: Item[],
+  translations: TranslationMap,
+): Promise<{ modifiers: ComputedModifier[]; authoredLabels: Set<ComputedModifier> }> {
+  const modifiers: ComputedModifier[] = [];
+  // Keep the modifier objects themselves so only authored labels skip Book translation.
+  const authoredLabels = new Set<ComputedModifier>();
+  if (classId === null) {
+    return { modifiers, authoredLabels };
+  }
+
+  const abilityKeys = abilities
+    .map(ab => typeof ab.key === 'string' ? ab.key : null)
+    .filter((k): k is string => k !== null);
+
+  if (abilityKeys.length === 0) {
+    return { modifiers, authoredLabels };
+  }
+
+  const rows = await catalogRepository.findClassAbilityModifiers(classId, abilityKeys);
+  for (const row of rows) {
+    const authored = isCustomClassKey(row.abilityKey);
+    const label = authored ? (translate(translations, row.abilityKey) ?? row.source) : row.source;
+    const modifier: ComputedModifier = {
+      value: row.value,
+      source: label,
+      statistic: modifierStatistic(row.statistic),
+      exclude: Array.isArray(row.exclude) ? (row.exclude as string[]) : [],
+      origin: 'system',
+      originKey: `class_ability.${row.abilityKey}`,
+      originName: label,
+    };
+    modifiers.push(modifier);
+    if (authored) {
+      authoredLabels.add(modifier);
     }
   }
 
-  // 5. Encumbrance modifiers
+  return { modifiers, authoredLabels };
+}
+
+function resolveEncumbranceMods(
+  encumbrance: number,
+  maxEncumbrance: number,
+  locale: string,
+): ComputedModifier[] {
+  const result: ComputedModifier[] = [];
   const encLabel = locale === 'pl' ? 'Obciążenie' : 'Encumbrance';
 
   if (encumbrance > maxEncumbrance) {
@@ -644,12 +652,18 @@ async function resolveComputedModifiers(
     });
   }
 
-  // Localize the effect source label (and the origin name where it mirrors it, e.g.
-  // class-ability modifiers). Encumbrance sources are already locale-branched above,
-  // so their slugs won't match a key and they pass through unchanged.
+  return result;
+}
+
+async function localizeModifierSources(
+  modifiers: ComputedModifier[],
+  authoredLabels: ReadonlySet<ComputedModifier>,
+  locale: string,
+  translations: TranslationMap,
+): Promise<void> {
   const sourceKeys = [
     ...new Set(
-      result
+      modifiers
         .map((m) => (m.source ? modifierSourceTranslationKey(m.source) : null))
         .filter((key): key is string => key !== null),
     ),
@@ -664,7 +678,7 @@ async function resolveComputedModifiers(
         ])
       : translations;
 
-  for (const m of result) {
+  for (const m of modifiers) {
     if (!m.source || authoredLabels.has(m)) {
       continue;
     }
@@ -677,6 +691,31 @@ async function resolveComputedModifiers(
     }
     m.source = translated;
   }
+}
+
+async function resolveComputedModifiers(
+  equippedArmor: Item | null,
+  equippedWeapons: Item[],
+  equipment: Item[],
+  classId: number | null,
+  abilities: Item[],
+  locale: string,
+  translations: TranslationMap,
+  weaponMap: Map<string, WeaponCatalog>,
+  armorMap: Map<string, ArmorCatalog>,
+  petMap: Map<string, PetCatalog>,
+  encumbrance: number,
+  maxEncumbrance: number,
+): Promise<ComputedModifier[]> {
+  const armor = resolveArmorMods(equippedArmor, armorMap, translations);
+  const weapons = equippedWeapons.flatMap(
+    (item) => resolveItemMods(item, itemKey(item), 'weapon', weaponMap, translations),
+  );
+  const pets = resolvePetBuffs(equipment, petMap, translations);
+  const classAbilities = await resolveClassAbilityMods(classId, abilities, translations);
+  const burden = resolveEncumbranceMods(encumbrance, maxEncumbrance, locale);
+  const result = [...armor, ...weapons, ...pets, ...classAbilities.modifiers, ...burden];
+  await localizeModifierSources(result, classAbilities.authoredLabels, locale, translations);
 
   // Strip malformed entries (mirrors SQL final filter: must be object with 'origin' key)
   return result.filter(m => m !== null && typeof m === 'object' && 'origin' in m);
