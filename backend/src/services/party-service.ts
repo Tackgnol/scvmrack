@@ -190,13 +190,6 @@ function newPartyManageView(party: PartyRow): PartyManageViewPayload {
   };
 }
 
-/**
- * Party business logic. Returns a stable {@link ServiceResult}: known failures
- * (auth, ownership, validation, not-found, conflict, gone) are returned as
- * `ApiHttpError` values; unexpected failures are mapped to a 5xx after logging.
- * Join, replace, leave and kick check access here and change the seat through
- * the party membership module, which publishes their roster events.
- */
 async function takeOverEmptySystemRoomParty(
   systemPartyId: string,
   targetPartyId: string,
@@ -223,6 +216,13 @@ async function takeOverEmptySystemRoomParty(
   );
 }
 
+/**
+ * Party business logic. Returns a stable {@link ServiceResult}: known failures
+ * (auth, ownership, validation, not-found, conflict, gone) are returned as
+ * `ApiHttpError` values; unexpected failures are mapped to a 5xx after logging.
+ * Join, replace, leave and kick check access here and change the seat through
+ * the party membership module, which publishes their roster events.
+ */
 export function createPartyService(
   log: ServiceLogger,
   partyBus?: PartyEventBus
