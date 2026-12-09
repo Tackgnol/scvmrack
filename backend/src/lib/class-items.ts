@@ -15,6 +15,44 @@ const ITEM_TABLES = {
   pet: { table: 'pet', prefix: 'pets.' },
 } as const satisfies Record<ClassItemType, { table: string; prefix: string }>;
 
+function ammoTypeForWeapon(
+  ranged: boolean,
+  weapon: ClassItemDraft['weapon']
+): string | null {
+  if (!ranged || weapon.ammo === 'none') {
+    return null;
+  }
+  if (weapon.ammo === 'endless') {
+    return 'Infinite';
+  }
+  return weapon.ammoName.trim() || 'Ammo';
+}
+
+function ammoAmountForWeapon(
+  ranged: boolean,
+  weapon: ClassItemDraft['weapon']
+): number | null {
+  if (!ranged || weapon.ammo === 'none') {
+    return null;
+  }
+  if (weapon.ammo === 'endless') {
+    return 999;
+  }
+  return weapon.ammoCount;
+}
+
+function gearEffectDice(
+  gear: ClassItemDraft['gear']
+): { damageDie?: number } | { effectDie?: number } | Record<string, never> {
+  if (gear.effect === 'damage') {
+    return { damageDie: gear.effectDie };
+  }
+  if (gear.effect === 'die') {
+    return { effectDie: gear.effectDie };
+  }
+  return {};
+}
+
 /** A saved Class Item key, `<table prefix>cc-<classId>-<n>`; capture groups are prefix, class id, n. */
 export const CLASS_ITEM_KEY = `(${Object.values(ITEM_TABLES)
   .map((t) => t.prefix.slice(0, -1))
@@ -96,18 +134,8 @@ export function itemRow(
           dice: Array.from({ length: w.diceCount }, () => w.diceFaces),
           damageModifier: w.damageModifier,
           modifiers: toCatalog(w.modifiers, source),
-          ammoType:
-            !ranged || w.ammo === 'none'
-              ? null
-              : w.ammo === 'endless'
-              ? 'Infinite'
-              : w.ammoName.trim() || 'Ammo',
-          defaultAmount:
-            !ranged || w.ammo === 'none'
-              ? null
-              : w.ammo === 'endless'
-              ? 999
-              : w.ammoCount,
+          ammoType: ammoTypeForWeapon(ranged, w),
+          defaultAmount: ammoAmountForWeapon(ranged, w),
         },
       };
     }
@@ -124,12 +152,7 @@ export function itemRow(
       };
     case 'gear': {
       const g = item.gear;
-      const effect =
-        g.effect === 'damage'
-          ? { damageDie: g.effectDie }
-          : g.effect === 'die'
-          ? { effectDie: g.effectDie }
-          : {};
+      const effect = gearEffectDice(g);
       return {
         table: 'equipment' as const,
         data: {
