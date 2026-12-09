@@ -1,7 +1,7 @@
-import { client } from "@/api";
-import type { ApiResult } from "@/api/clientResult";
+import { client, type ApiLocale } from "@/api";
+import { unwrapApiResult } from "@/api/clientResult";
 import type { CharacterResponse } from "@/hooks/models";
-import { toApiClientError } from "@/utils/errorUtils";
+import { getApiLocale } from "@/hooks/utils";
 import { STANDALONE_CREATION_SCOPE, type CreationScope } from "./creationScope";
 
 const DRAFT_SECTIONS = [
@@ -50,54 +50,31 @@ export type ClassSummary = {
 /** The classes a roll may use, and whether it may go classless instead. */
 export type ClassList = { classes: ClassSummary[]; classlessEnabled: boolean };
 
-type LooseClient = {
-  POST: (
-    path: string,
-    init: { body?: unknown; signal?: AbortSignal },
-  ) => Promise<ApiResult>;
-  GET: (path: string, init?: { signal?: AbortSignal }) => Promise<ApiResult>;
+type CreationQuery = {
+  locale: ApiLocale;
+  invite?: string;
+  obrRoom?: string;
+  obrPlayer?: string;
 };
 
-const loose = client as unknown as LooseClient;
-
-async function unwrap<T>(
-  call: Promise<ApiResult>,
-  fallbackMessage: string,
-  signal?: AbortSignal,
-): Promise<T> {
-  const { data, error, response } = await call;
-  const responseOk = response?.ok ?? !error;
-  if (error || !responseOk) {
-    if (signal?.aborted) {
-      throw new DOMException("The operation was aborted.", "AbortError");
-    }
-    throw toApiClientError(error, response, fallbackMessage);
-  }
-  if (data === undefined) {
-    throw new Error(fallbackMessage);
-  }
-  return data as T;
-}
-
-/** Query string for a creation call: the locale, plus its party or Owlbear room scope. */
-function creationQuery(locale: string, scope: CreationScope, includePlayer = true): string {
-  const query = `?locale=${encodeURIComponent(locale)}`;
+/** Query parameters for a creation call: the locale, plus its party or Owlbear room scope. */
+function creationQuery(locale: string, scope: CreationScope, includePlayer = true): CreationQuery {
+  const apiLocale = getApiLocale(locale);
   switch (scope.kind) {
     case "standalone":
-      return query;
+      return { locale: apiLocale };
     case "party-invite":
-      return `${query}&invite=${encodeURIComponent(scope.inviteToken)}`;
+      return { locale: apiLocale, invite: scope.inviteToken };
     case "obr-room": {
-      const room = `${query}&obrRoom=${encodeURIComponent(scope.roomId)}`;
       if (includePlayer && scope.playerId) {
-        return `${room}&obrPlayer=${encodeURIComponent(scope.playerId)}`;
+        return { locale: apiLocale, obrRoom: scope.roomId, obrPlayer: scope.playerId };
       }
-      return room;
+      return { locale: apiLocale, obrRoom: scope.roomId };
     }
   }
 }
 
-export function createDraft(
+export async function createDraft(
   input: {
     classId?: number | null;
     classless?: boolean;
@@ -109,60 +86,69 @@ export function createDraft(
   signal?: AbortSignal,
   scope: CreationScope = STANDALONE_CREATION_SCOPE,
 ): Promise<DraftResponse> {
-  return unwrap<DraftResponse>(
-    loose.POST(`/api/characters/draft${creationQuery(locale, scope)}`, {
+  const data = await unwrapApiResult(
+    client.POST("/api/characters/draft", {
+      params: { query: creationQuery(locale, scope) },
       body: input,
       signal,
     }),
     "Failed to roll a draft",
     signal,
   );
+  // shortcut: the preview schema marks every field optional while the sheet's Character type doesn't.
+  return data as DraftResponse;
 }
 
-export function rerollDraftSection(
+export async function rerollDraftSection(
   draft: CharacterDraft,
   section: DraftSection,
   locale: string,
   signal?: AbortSignal,
   scope: CreationScope = STANDALONE_CREATION_SCOPE,
 ): Promise<DraftResponse> {
-  return unwrap<DraftResponse>(
-    loose.POST(
-      `/api/characters/draft/reroll/${section}${creationQuery(locale, scope)}`,
-      { body: { draft }, signal },
-    ),
+  const data = await unwrapApiResult(
+    client.POST("/api/characters/draft/reroll/{section}", {
+      params: { path: { section }, query: creationQuery(locale, scope) },
+      body: { draft },
+      signal,
+    }),
     "Failed to re-roll",
     signal,
   );
+  return data as DraftResponse;
 }
 
-export function confirmDraft(
+export async function confirmDraft(
   draft: CharacterDraft,
   locale: string,
   signal?: AbortSignal,
   replace = false,
   scope: CreationScope = STANDALONE_CREATION_SCOPE,
 ): Promise<CharacterResponse> {
-  return unwrap<CharacterResponse>(
-    loose.POST(`/api/characters/new${creationQuery(locale, scope)}`, {
+  const data = await unwrapApiResult(
+    client.POST("/api/characters/new", {
+      params: { query: creationQuery(locale, scope) },
       body: replace ? { draft, replace: true } : { draft },
       signal,
     }),
     "Failed to create character",
     signal,
   );
+  return data as CharacterResponse;
 }
 
-export function fetchClasses(
+export async function fetchClasses(
   locale: string,
   signal?: AbortSignal,
   scope: CreationScope = STANDALONE_CREATION_SCOPE,
 ): Promise<ClassList> {
-  return unwrap<ClassList>(
-    loose.GET(`/api/characters/classes${creationQuery(locale, scope, false)}`, {
+  const data = await unwrapApiResult(
+    client.GET("/api/characters/classes", {
+      params: { query: creationQuery(locale, scope, false) },
       signal,
     }),
     "Failed to load classes",
     signal,
   );
+  return data as ClassList;
 }

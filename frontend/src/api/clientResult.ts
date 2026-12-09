@@ -30,9 +30,23 @@ export type UntypedApiClient = {
 };
 
 export async function unwrapApiResult<T>(
-  result: ApiResult<T>,
+  resultOrPromise: ApiResult<T> | Promise<ApiResult<T>>,
   fallbackMessage: string,
+  signal?: AbortSignal,
 ): Promise<T> {
+  let result: ApiResult<T>;
+  try {
+    result = await resultOrPromise;
+  } catch (err) {
+    if (signal?.aborted) {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    }
+    throw err;
+  }
+
+  if (signal?.aborted) {
+    throw new DOMException("The operation was aborted.", "AbortError");
+  }
   const responseOk = result.response?.ok ?? !result.error;
   if (result.error || !responseOk) {
     throw toApiClientError(result.error, result.response, fallbackMessage);
