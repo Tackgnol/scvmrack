@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
 import { Alert, Box, Button, ButtonBase, CircularProgress, Typography } from '@mui/material';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import * as Sentry from '@sentry/react';
 import { fetchClasses, type ClassList } from '@/api/draft';
@@ -20,72 +20,97 @@ type ClassGateProps = {
   onPick: (choice: StartChoice) => void;
   busy: boolean;
   scope?: CreationScope;
+  /** Override for tests; defaults to 10 seconds. */
+  loadTimeoutMs?: number;
 };
 
-type ClassLoadState =
-  | { key: string; status: 'loaded'; list: ClassList }
-  | { key: string; status: 'failed' };
+async function loadClassesWithTimeout(
+  locale: string,
+  scope: CreationScope,
+  querySignal: AbortSignal,
+  timeoutMs: number,
+): Promise<ClassList> {
+  const controller = new AbortController();
+  let timedOut = false;
 
-export function ClassGate({ onPick, busy, scope = STANDALONE_CREATION_SCOPE }: ClassGateProps) {
-  const { t, i18n } = useTranslation();
-  const locale = (i18n.language ?? 'en').split('-')[0];
-  const [loadAttempt, setLoadAttempt] = useState(0);
-  const [loadState, setLoadState] = useState<ClassLoadState | null>(null);
-  const requestKey = `${locale}:${scope.kind}:${creationScopeId(scope) ?? ''}:${loadAttempt}`;
-  const list = loadState?.key === requestKey && loadState.status === 'loaded'
-    ? loadState.list
-    : null;
-  const classes = list?.classes ?? null;
-  const loadFailed = loadState?.key === requestKey && loadState.status === 'failed';
+  const abortFromQuery = () => {
+    controller.abort();
+  };
+  if (querySignal.aborted) {
+    controller.abort();
+  } else {
+    querySignal.addEventListener('abort', abortFromQuery, { once: true });
+  }
 
-  // Keyed on `locale` only — NOT `t`. The `t` from useTranslation changes identity
-  // while i18n is still warming up on a cold first load; including it here re-ran the
-  // effect and aborted the in-flight class fetch, leaving the spinner stuck forever
-  // (it only worked after a refresh, once i18n was warm). The error copy is read at
-  // render time instead, so the effect never depends on `t`.
-  useEffect(() => {
-    const controller = new AbortController();
-    let timedOut = false;
-    const timeout = window.setTimeout(() => {
+  let timeoutId = 0;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = window.setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, CLASS_LOAD_TIMEOUT_MS);
+      reject(new Error('Class catalog request timed out'));
+    }, timeoutMs);
+  });
 
-    fetchClasses(locale, controller.signal, scope)
-      .then((result) => {
-        setLoadState({ key: requestKey, status: 'loaded', list: result });
-      })
-      .catch((e) => {
-        if (e instanceof DOMException && e.name === 'AbortError' && !timedOut) {
-          return;
-        }
+  try {
+    const requestPromise = fetchClasses(locale, controller.signal, scope);
+    // Avoid unhandled rejection if the timeout settles the race before the aborted fetch rejects.
+    void requestPromise.catch(() => {});
+    return await Promise.race([requestPromise, timeoutPromise]);
+  } catch (e) {
+    if (querySignal.aborted || (e instanceof DOMException && e.name === 'AbortError' && !timedOut)) {
+      throw e;
+    }
 
-        const error = timedOut ? new Error('Class catalog request timed out') : e;
-        setLoadState({ key: requestKey, status: 'failed' });
-        if (shouldCaptureClientError(error)) {
-          Sentry.captureException(error, {
-            tags: {
-              source: 'class_gate',
-              operation: 'load_classes',
-            },
-            extra: {
-              locale,
-              status: getApiErrorStatus(e),
-              code: getApiErrorCode(e),
-              requestId: getApiRequestId(e),
-              timedOut,
-            },
-          });
-        }
-      })
-      .finally(() => {
-        window.clearTimeout(timeout);
+    const error = timedOut ? new Error('Class catalog request timed out') : e;
+    if (shouldCaptureClientError(error)) {
+      Sentry.captureException(error, {
+        tags: {
+          source: 'class_gate',
+          operation: 'load_classes',
+        },
+        extra: {
+          locale,
+          status: getApiErrorStatus(e),
+          code: getApiErrorCode(e),
+          requestId: getApiRequestId(e),
+          timedOut,
+        },
       });
-    return () => {
-      window.clearTimeout(timeout);
-      controller.abort();
-    };
-  }, [locale, scope, requestKey]);
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timeoutId);
+    querySignal.removeEventListener('abort', abortFromQuery);
+  }
+}
+
+export function ClassGate({
+  onPick,
+  busy,
+  scope = STANDALONE_CREATION_SCOPE,
+  loadTimeoutMs = CLASS_LOAD_TIMEOUT_MS,
+}: ClassGateProps) {
+  const { t, i18n } = useTranslation();
+  const locale = (i18n.language ?? 'en').split('-')[0];
+  const scopeId = creationScopeId(scope) ?? '';
+
+  // Keyed on primitive locale + scope values (never `t` or object identity) so i18n
+  // warm-up or re-renders never abort and restart an in-flight class fetch.
+  const { data, isError, isFetchedAfterMount, isFetching, isSuccess, refetch } = useQuery({
+    queryKey: ['characters', 'classes', locale, scope.kind, scopeId],
+    queryFn: ({ signal }) => loadClassesWithTimeout(locale, scope, signal, loadTimeoutMs),
+    staleTime: 0,
+    refetchOnMount: 'always',
+    retry: false,
+    refetchOnWindowFocus: false,
+    meta: { skipGlobalErrorCapture: true },
+  });
+
+  // Never show cached choices from an earlier mount (e.g. after returning from CLASS_NOT_AVAILABLE)
+  // until this gate's own request succeeds.
+  const list = isFetchedAfterMount && isSuccess && !isFetching ? data : null;
+  const classes = list?.classes ?? null;
+  const loadFailed = isFetchedAfterMount && isError && !isFetching;
 
   return (
     <Box sx={styles.root}>
@@ -109,7 +134,7 @@ export function ClassGate({ onPick, busy, scope = STANDALONE_CREATION_SCOPE }: C
           <Button
             color="inherit"
             size="small"
-            onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+            onClick={() => void refetch()}
             sx={{ ml: 1 }}
           >
             {t('common.retry', 'Retry')}

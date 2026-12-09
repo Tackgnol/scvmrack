@@ -11,7 +11,7 @@ import { LazyMotion, domMax } from "motion/react";
 import * as Sentry from "@sentry/react";
 import React from "react";
 import { isRetryableApiError, shouldCaptureClientError } from "@/utils/errorUtils";
-import { monitoringOperation } from "@/monitoring";
+import { captureQueryCacheError, monitoringOperation } from "@/monitoring";
 
 const captureClientError = (error: unknown, key?: readonly unknown[]): void => {
   if (shouldCaptureClientError(error)) {
@@ -33,7 +33,7 @@ const queryClient = new QueryClient({
     },
   },
   queryCache: new QueryCache({
-    onError: (error, query) => captureClientError(error, query.queryKey),
+    onError: captureQueryCacheError,
   }),
   mutationCache: new MutationCache({
     onError: (error, _variables, _context, mutation) =>
