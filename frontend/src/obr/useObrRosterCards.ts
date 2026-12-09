@@ -41,11 +41,21 @@ export function useObrRosterCards(): ObrRosterState {
   const queryClient = useQueryClient();
   const { t, i18n } = useTranslation();
   const roomId = useObrRoomId();
-  const participation = useQuery(roomParticipationOptions(roomId));
+  const participation = useQuery({
+    ...roomParticipationOptions(roomId),
+    // Reopening the roster in a live iframe must refresh even within the global 5-min staleTime
+    // and when cached `canManage: false` keeps the party stream disabled.
+    refetchOnMount: "always",
+  });
   usePartyStream(participation.data?.partyId ?? "", {
     enabled: participation.data?.canManage,
     onChanged: () => {
       void refreshQueries(queryClient, { queryKey: obrKeys.cards() });
+    },
+    onRosterChanged: () => {
+      void queryClient.invalidateQueries({
+        queryKey: obrKeys.participations(),
+      });
     },
   });
   const [removeRosterAction, setRemoveRosterAction] =
