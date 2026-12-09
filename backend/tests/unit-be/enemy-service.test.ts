@@ -27,13 +27,21 @@ const enemyRow = {
 };
 
 let partyByRoom: { id: string; ownerUserId: string } | null = PARTY;
+let partyLookupError: Error | null = null;
+let listError: Error | null = null;
 let characterVisibleInRoom = true;
 const repoCalls: string[] = [];
+const loggedErrors: unknown[][] = [];
 
 mock.module('../../src/repositories/party-repository.js', {
   namedExports: {
     partyRepository: {
-      getPartyByObrRoomId: async () => partyByRoom,
+      getPartyByObrRoomId: async () => {
+        if (partyLookupError) {
+          throw partyLookupError;
+        }
+        return partyByRoom;
+      },
     },
   },
 });
@@ -49,6 +57,9 @@ mock.module('../../src/repositories/enemy-repository.js', {
     enemyRepository: {
       listByParty: async () => {
         repoCalls.push('list');
+        if (listError) {
+          throw listError;
+        }
         return [enemyRow];
       },
       create: async () => {
@@ -75,7 +86,9 @@ const { createEnemyService } = await import(
   '../../src/services/enemy-service.js'
 );
 const log = {
-  error: () => {},
+  error: (...args: unknown[]) => {
+    loggedErrors.push(args);
+  },
   warn: () => {},
   info: () => {},
   debug: () => {},
@@ -83,8 +96,11 @@ const log = {
 
 beforeEach(() => {
   partyByRoom = PARTY;
+  partyLookupError = null;
+  listError = null;
   characterVisibleInRoom = true;
   repoCalls.length = 0;
+  loggedErrors.length = 0;
 });
 
 const body = {
@@ -192,4 +208,52 @@ test('enemy mutations are gated by the room party only (room-trust by design)', 
     body,
   });
   assert.equal(res.ok, true);
+});
+
+test('room-gated operations reject blank room IDs with 400 INVALID_OBR_ROOM_ID', async () => {
+  const service = createEnemyService(log);
+  const results = await Promise.all([
+    service.listForOwner({ roomId: '   ' }),
+    service.create({ roomId: '   ', body }),
+    service.update({ roomId: '   ', enemyId: ENEMY_ID, body }),
+    service.setHealth({ roomId: '   ', enemyId: ENEMY_ID, currentHealth: 3 }),
+    service.remove({ roomId: '   ', enemyId: ENEMY_ID }),
+  ]);
+
+  for (const res of results) {
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.error.statusCode, 400);
+      assert.equal(res.error.code, 'INVALID_OBR_ROOM_ID');
+    }
+  }
+  assert.deepEqual(repoCalls, []);
+});
+
+test('unexpected repository errors return a logged 500 via unexpected()', async () => {
+  partyLookupError = new Error('database unavailable');
+  const lookupRes = await createEnemyService(log).listForOwner({
+    roomId: ROOM,
+  });
+
+  assert.equal(lookupRes.ok, false);
+  if (!lookupRes.ok) {
+    assert.equal(lookupRes.error.statusCode, 500);
+    assert.equal(lookupRes.error.code, 'ENEMY_LIST_FAILED');
+    assert.equal(lookupRes.error.message, 'Failed to list enemies');
+  }
+  assert.equal(loggedErrors.length, 1);
+
+  partyLookupError = null;
+  listError = new Error('query timeout');
+  const listRes = await createEnemyService(log).listForOwner({
+    roomId: ROOM,
+  });
+
+  assert.equal(listRes.ok, false);
+  if (!listRes.ok) {
+    assert.equal(listRes.error.statusCode, 500);
+    assert.equal(listRes.error.code, 'ENEMY_LIST_FAILED');
+  }
+  assert.equal(loggedErrors.length, 2);
 });
