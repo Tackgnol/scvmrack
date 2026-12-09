@@ -84,6 +84,7 @@ export function useAutoCreateCharacter({
 
     let cancelled = false;
     const controller = new AbortController();
+    const isCancelled = () => cancelled || controller.signal.aborted;
 
     controllerRef.current?.abort();
     controllerRef.current = controller;
@@ -97,7 +98,10 @@ export function useAutoCreateCharacter({
           queryKey: ownedCharactersKey,
           queryFn: () => fetchCharacterList(controller.signal),
         });
-        if (!cancelled && chars.length > 0) {
+        if (isCancelled()) {
+          return;
+        }
+        if (chars.length > 0) {
           setCharacterId(chars[0].id);
           return;
         }
@@ -105,7 +109,7 @@ export function useAutoCreateCharacter({
         if (e instanceof DOMException && e.name === 'AbortError') {
           return;
         }
-        if (cancelled) {
+        if (isCancelled()) {
           return;
         }
         if (isUnexpectedApiError(e)) {
@@ -124,7 +128,7 @@ export function useAutoCreateCharacter({
         // Other errors (4xx / network) — fall through to create.
       }
 
-      if (cancelled) {
+      if (isCancelled()) {
         return;
       }
 
@@ -137,7 +141,7 @@ export function useAutoCreateCharacter({
         },
         {
           onSuccess: (character: { id?: string } | undefined) => {
-            if (!cancelled && character?.id) {
+            if (!isCancelled() && character?.id) {
               setCharacterId(character.id);
             }
           },
@@ -147,7 +151,10 @@ export function useAutoCreateCharacter({
             }
           },
           onError: (error: unknown) => {
-            if (error instanceof DOMException && error.name === 'AbortError') {
+            if (
+              isCancelled() ||
+              (error instanceof DOMException && error.name === 'AbortError')
+            ) {
               return;
             }
             setAutoCreateFailed(true);

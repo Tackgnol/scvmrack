@@ -10,6 +10,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { useAutoCreateCharacter } from '@/hooks/useAutoCreateCharacter';
 import { useCharacterActions } from '@/hooks/useCharacterActions';
 import { replacePartyMember } from '@/api/party';
+import { fetchCharacterList } from '@/hooks/charactersListQuery';
 
 vi.mock('@/api/party', () => ({
   partyKeys: {
@@ -117,7 +118,7 @@ function useSelectionRaceHarness({
     t: (_key, fallback) => fallback,
   });
 
-  const { killAndReplace } = useCharacterActions({
+  const { generateNew, killAndReplace } = useCharacterActions({
     characterId,
     partyId: PARTY_ID,
     isSessionExpired: false,
@@ -142,12 +143,14 @@ function useSelectionRaceHarness({
     setCharacterId,
     createdDataId: createCharacter.data?.id ?? null,
     createIsSuccess: createCharacter.isSuccess,
+    generateNew,
     killAndReplace,
   };
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(fetchCharacterList).mockResolvedValue([]);
 });
 
 test('killAndReplace does not select replacement B before deferred party seat transfer completes', async () => {
@@ -307,6 +310,131 @@ test('aborted auto-create does not overwrite a character selected before create 
   });
 
   expect(result.current.characterId).toBe(CHARACTER_A);
+  expect(onSelect).toHaveBeenCalledTimes(1);
+  expect(onSelect).toHaveBeenCalledWith(CHARACTER_A);
+});
+
+test('manual generateNew supersedes a late auto-create callback even before characterId changes', async () => {
+  const autoCreateDeferred = createDeferred<{ id: string }>();
+  const manualCreateDeferred = createDeferred<{ id: string }>();
+  const createTransport = vi
+    .fn<() => Promise<{ id: string }>>()
+    .mockReturnValueOnce(autoCreateDeferred.promise)
+    .mockReturnValueOnce(manualCreateDeferred.promise);
+  const onSelect = vi.fn();
+  const deleteMutate = vi.fn();
+  const showError = vi.fn();
+  const reportUnexpectedError = vi.fn();
+
+  const { result } = renderHook(
+    () =>
+      useSelectionRaceHarness({
+        initialCharacterId: null,
+        createTransport,
+        onSelect,
+        deleteMutate,
+        showError,
+        reportUnexpectedError,
+      }),
+    { wrapper: createWrapper() }
+  );
+
+  // Wait until auto-create has started POST /api/characters/new.
+  await vi.waitFor(() => {
+    expect(createTransport).toHaveBeenCalledTimes(1);
+  });
+
+  // Trigger manual generateNew while characterId is still null: this aborts the shared
+  // controller without running useAutoCreateCharacter's effect cleanup yet.
+  act(() => {
+    result.current.generateNew();
+  });
+
+  await vi.waitFor(() => {
+    expect(createTransport).toHaveBeenCalledTimes(2);
+  });
+
+  // The superseded auto-create settles first with B while characterId is still null:
+  // controller.signal.aborted must block it from selecting B.
+  await act(async () => {
+    autoCreateDeferred.resolve({ id: CHARACTER_B });
+    await autoCreateDeferred.promise;
+  });
+
+  expect(result.current.characterId).toBeNull();
+  expect(onSelect).not.toHaveBeenCalledWith(CHARACTER_B);
+
+  // Manual generateNew completes with A and becomes the active character.
+  await act(async () => {
+    manualCreateDeferred.resolve({ id: CHARACTER_A });
+    await manualCreateDeferred.promise;
+  });
+
+  await vi.waitFor(() => {
+    expect(result.current.characterId).toBe(CHARACTER_A);
+  });
+  expect(onSelect).toHaveBeenCalledTimes(1);
+  expect(onSelect).toHaveBeenCalledWith(CHARACTER_A);
+});
+
+test('manual generateNew aborting an in-flight list prevents auto-create from selecting or writing', async () => {
+  const listDeferred = createDeferred<Array<{ id: string }>>();
+  vi.mocked(fetchCharacterList).mockReturnValueOnce(listDeferred.promise);
+
+  const manualCreateDeferred = createDeferred<{ id: string }>();
+  const createTransport = vi
+    .fn<() => Promise<{ id: string }>>()
+    .mockReturnValueOnce(manualCreateDeferred.promise);
+  const onSelect = vi.fn();
+  const deleteMutate = vi.fn();
+  const showError = vi.fn();
+  const reportUnexpectedError = vi.fn();
+
+  const { result } = renderHook(
+    () =>
+      useSelectionRaceHarness({
+        initialCharacterId: null,
+        createTransport,
+        onSelect,
+        deleteMutate,
+        showError,
+        reportUnexpectedError,
+      }),
+    { wrapper: createWrapper() }
+  );
+
+  await vi.waitFor(() => {
+    expect(fetchCharacterList).toHaveBeenCalledTimes(1);
+  });
+
+  // Manual generateNew aborts the shared controller while characterId is still null.
+  act(() => {
+    result.current.generateNew();
+  });
+
+  await vi.waitFor(() => {
+    expect(createTransport).toHaveBeenCalledTimes(1);
+  });
+
+  // Even when the superseded list resolves with an existing character B (or empty),
+  // auto-create must neither select B nor issue a second create write.
+  await act(async () => {
+    listDeferred.resolve([{ id: CHARACTER_B }]);
+    await listDeferred.promise;
+  });
+
+  expect(result.current.characterId).toBeNull();
+  expect(onSelect).not.toHaveBeenCalledWith(CHARACTER_B);
+  expect(createTransport).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    manualCreateDeferred.resolve({ id: CHARACTER_A });
+    await manualCreateDeferred.promise;
+  });
+
+  await vi.waitFor(() => {
+    expect(result.current.characterId).toBe(CHARACTER_A);
+  });
   expect(onSelect).toHaveBeenCalledTimes(1);
   expect(onSelect).toHaveBeenCalledWith(CHARACTER_A);
 });
