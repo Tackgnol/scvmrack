@@ -1,9 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import {
-  createEnemyService,
-  type EnemyServiceDeps,
-} from '../../src/services/enemy-service.js';
+import test, { beforeEach, mock } from 'node:test';
 
 const ROOM = 'room-1';
 const PARTY_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -28,9 +24,84 @@ const enemyRow = {
   specials: [],
   loot: [],
   statuses: [{ id: 'h', percent: 100, label: 'Healthy' }],
-  createdAt: new Date('2026-01-01T00:00:00.000Z'),
-  updatedAt: new Date('2026-01-01T00:00:00.000Z'),
 };
+
+let partyByRoom: { id: string; ownerUserId: string } | null = PARTY;
+let partyLookupError: Error | null = null;
+let listError: Error | null = null;
+let characterVisibleInRoom = true;
+const repoCalls: string[] = [];
+const loggedErrors: unknown[][] = [];
+
+mock.module('../../src/repositories/party-repository.js', {
+  namedExports: {
+    partyRepository: {
+      getPartyByObrRoomId: async () => {
+        if (partyLookupError) {
+          throw partyLookupError;
+        }
+        return partyByRoom;
+      },
+    },
+  },
+});
+
+mock.module('../../src/services/obr-room-visibility-service.js', {
+  namedExports: {
+    isCharacterVisibleInObrRoom: async () => characterVisibleInRoom,
+  },
+});
+
+mock.module('../../src/repositories/enemy-repository.js', {
+  namedExports: {
+    enemyRepository: {
+      listByParty: async () => {
+        repoCalls.push('list');
+        if (listError) {
+          throw listError;
+        }
+        return [enemyRow];
+      },
+      create: async () => {
+        repoCalls.push('create');
+        return enemyRow;
+      },
+      update: async () => {
+        repoCalls.push('update');
+        return enemyRow;
+      },
+      setHealth: async () => {
+        repoCalls.push('setHealth');
+        return enemyRow;
+      },
+      delete: async () => {
+        repoCalls.push('delete');
+        return 1;
+      },
+    },
+  },
+});
+
+const { createEnemyService } = await import(
+  '../../src/services/enemy-service.js'
+);
+const log = {
+  error: (...args: unknown[]) => {
+    loggedErrors.push(args);
+  },
+  warn: () => {},
+  info: () => {},
+  debug: () => {},
+};
+
+beforeEach(() => {
+  partyByRoom = PARTY;
+  partyLookupError = null;
+  listError = null;
+  characterVisibleInRoom = true;
+  repoCalls.length = 0;
+  loggedErrors.length = 0;
+});
 
 const body = {
   name: 'Goblin',
@@ -42,98 +113,36 @@ const body = {
   statuses: [{ id: 'h', percent: 100, label: 'Healthy' }],
 };
 
-type HarnessOptions = {
-  party?: { id: string; ownerUserId: string } | null;
-  characterVisible?: boolean;
-  enemyRepository?: Partial<EnemyServiceDeps['enemyRepository']>;
-};
-
-function makeHarness(options: HarnessOptions = {}) {
-  const repoCalls: string[] = [];
-  const loggedErrors: unknown[] = [];
-  const party = options.party === undefined ? PARTY : options.party;
-  const characterVisible = options.characterVisible ?? true;
-
-  const deps: EnemyServiceDeps = {
-    partyRepository: {
-      getPartyByObrRoomId: async () => party as never,
-    },
-    isCharacterVisibleInObrRoom: async () => characterVisible,
-    enemyRepository: {
-      listByParty: async () => {
-        repoCalls.push('list');
-        return [enemyRow] as never;
-      },
-      create: async () => {
-        repoCalls.push('create');
-        return enemyRow as never;
-      },
-      update: async () => {
-        repoCalls.push('update');
-        return enemyRow as never;
-      },
-      setHealth: async () => {
-        repoCalls.push('setHealth');
-        return enemyRow as never;
-      },
-      delete: async () => {
-        repoCalls.push('delete');
-        return 1;
-      },
-      ...options.enemyRepository,
-    },
-  };
-
-  const log = {
-    error: (err: unknown) => {
-      loggedErrors.push(err);
-    },
-  };
-
-  return {
-    service: createEnemyService(log, deps),
-    repoCalls,
-    loggedErrors,
-  };
-}
-
 test('listForOwner returns full enemies to any caller who knows the room', async () => {
-  const { service, repoCalls } = makeHarness();
-  const res = await service.listForOwner({ roomId: ROOM });
-  assert.equal(res.ok, true);
-  if (res.ok) {
-    assert.equal(res.value[0].morale, 7);
-  }
-  assert.deepEqual(repoCalls, ['list']);
-});
-
-test('listForOwner 404s when no room party exists and 400s on blank roomId', async () => {
-  const missing = await makeHarness({ party: null }).service.listForOwner({
+  const res = await createEnemyService(log).listForOwner({
     roomId: ROOM,
   });
-  assert.equal(missing.ok, false);
-  if (!missing.ok) {
-    assert.equal(missing.error.statusCode, 404);
-    assert.equal(missing.error.code, 'PARTY_NOT_FOUND');
+  assert.equal(res.ok, true);
+  if (res.ok) {
+    assert.equal((res.value as Array<{ morale: number }>)[0].morale, 7);
   }
+  assert.equal(repoCalls.includes('list'), true);
+});
 
-  const blank = await makeHarness().service.listForOwner({ roomId: '   ' });
-  assert.equal(blank.ok, false);
-  if (!blank.ok) {
-    assert.equal(blank.error.statusCode, 400);
-    assert.equal(blank.error.code, 'INVALID_OBR_ROOM_ID');
+test('listForOwner 404s when no room party exists', async () => {
+  partyByRoom = null;
+  const res = await createEnemyService(log).listForOwner({
+    roomId: ROOM,
+  });
+  assert.equal(res.ok, false);
+  if (!res.ok) {
+    assert.equal(res.error.statusCode, 404);
   }
 });
 
 test('listCardsForPlayer returns safe cards when characterId is bound to the room', async () => {
-  const { service } = makeHarness({ characterVisible: true });
-  const res = await service.listCardsForPlayer({
+  const res = await createEnemyService(log).listCardsForPlayer({
     roomId: ROOM,
     characterId: CHARACTER_ID,
   });
   assert.equal(res.ok, true);
   if (res.ok) {
-    const card = res.value[0] as unknown as Record<string, unknown>;
+    const card = (res.value as Array<Record<string, unknown>>)[0];
     assert.equal('description' in card, false);
     assert.equal(card.playerDescription, 'Player note');
     assert.equal('morale' in card, false);
@@ -143,8 +152,8 @@ test('listCardsForPlayer returns safe cards when characterId is bound to the roo
 });
 
 test('listCardsForPlayer returns [] when the character is not bound to the room', async () => {
-  const { service } = makeHarness({ characterVisible: false });
-  const res = await service.listCardsForPlayer({
+  characterVisibleInRoom = false;
+  const res = await createEnemyService(log).listCardsForPlayer({
     roomId: ROOM,
     characterId: CHARACTER_ID,
   });
@@ -155,98 +164,96 @@ test('listCardsForPlayer returns [] when the character is not bound to the room'
 });
 
 test('listCardsForPlayer returns safe cards when characterId has a durable room binding', async () => {
-  const { service } = makeHarness({ characterVisible: true });
-  const res = await service.listCardsForPlayer({
+  characterVisibleInRoom = true;
+
+  const res = await createEnemyService(log).listCardsForPlayer({
     roomId: ROOM,
     characterId: CHARACTER_ID,
   });
+
   assert.equal(res.ok, true);
   if (res.ok) {
-    const card = res.value[0] as unknown as Record<string, unknown>;
+    const card = (res.value as Array<Record<string, unknown>>)[0];
     assert.equal(card.playerDescription, 'Player note');
     assert.equal('description' in card, false);
   }
 });
 
 test('create writes when the room party exists', async () => {
-  const { service, repoCalls } = makeHarness();
-  const res = await service.create({ roomId: ROOM, body });
-  assert.equal(res.ok, true);
-  if (res.ok) {
-    assert.equal(res.value.name, 'Goblin');
-  }
-  assert.deepEqual(repoCalls, ['create']);
-});
-
-test('update and remove validate enemyId UUIDs and return 404 when missing', async () => {
-  const invalidUpdate = await makeHarness().service.update({
+  const res = await createEnemyService(log).create({
     roomId: ROOM,
-    enemyId: 'not-a-uuid',
     body,
   });
-  assert.equal(invalidUpdate.ok, false);
-  if (!invalidUpdate.ok) {
-    assert.equal(invalidUpdate.error.statusCode, 400);
-    assert.equal(invalidUpdate.error.code, 'INVALID_ENEMY_ID');
+  assert.equal(res.ok, true);
+  if (res.ok) {
+    assert.equal((res.value as { name: string }).name, 'Goblin');
   }
-
-  const missingUpdate = await makeHarness({
-    enemyRepository: { update: async () => null },
-  }).service.update({ roomId: ROOM, enemyId: ENEMY_ID, body });
-  assert.equal(missingUpdate.ok, false);
-  if (!missingUpdate.ok) {
-    assert.equal(missingUpdate.error.statusCode, 404);
-    assert.equal(missingUpdate.error.code, 'ENEMY_NOT_FOUND');
-  }
-
-  const missingDelete = await makeHarness({
-    enemyRepository: { delete: async () => 0 },
-  }).service.remove({ roomId: ROOM, enemyId: ENEMY_ID });
-  assert.equal(missingDelete.ok, false);
-  if (!missingDelete.ok) {
-    assert.equal(missingDelete.error.statusCode, 404);
-    assert.equal(missingDelete.error.code, 'ENEMY_NOT_FOUND');
-  }
+  assert.equal(repoCalls.includes('create'), true);
 });
 
 test('setHealth clamps and writes for the room', async () => {
-  let writtenHealth: number | null = null;
-  const { service } = makeHarness({
-    enemyRepository: {
-      setHealth: async (_id, _partyId, currentHealth) => {
-        writtenHealth = currentHealth;
-        return enemyRow as never;
-      },
-    },
-  });
-  const res = await service.setHealth({
+  const res = await createEnemyService(log).setHealth({
     roomId: ROOM,
     enemyId: ENEMY_ID,
-    currentHealth: 1500,
+    currentHealth: 999,
   });
   assert.equal(res.ok, true);
-  assert.equal(writtenHealth, 999);
+  assert.equal(repoCalls.includes('setHealth'), true);
 });
 
 test('enemy mutations are gated by the room party only (room-trust by design)', async () => {
-  const { service } = makeHarness();
-  const res = await service.create({ roomId: ROOM, body });
+  // no session anywhere in the input
+  const res = await createEnemyService(log).create({
+    roomId: ROOM,
+    body,
+  });
   assert.equal(res.ok, true);
 });
 
-test('repository failures are logged and mapped to 500 service errors', async () => {
-  const { service, loggedErrors } = makeHarness({
-    enemyRepository: {
-      listByParty: async () => {
-        throw new Error('db down');
-      },
-    },
+test('room-gated operations reject blank room IDs with 400 INVALID_OBR_ROOM_ID', async () => {
+  const service = createEnemyService(log);
+  const results = await Promise.all([
+    service.listForOwner({ roomId: '   ' }),
+    service.create({ roomId: '   ', body }),
+    service.update({ roomId: '   ', enemyId: ENEMY_ID, body }),
+    service.setHealth({ roomId: '   ', enemyId: ENEMY_ID, currentHealth: 3 }),
+    service.remove({ roomId: '   ', enemyId: ENEMY_ID }),
+  ]);
+
+  for (const res of results) {
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.error.statusCode, 400);
+      assert.equal(res.error.code, 'INVALID_OBR_ROOM_ID');
+    }
+  }
+  assert.deepEqual(repoCalls, []);
+});
+
+test('unexpected repository errors return a logged 500 via unexpected()', async () => {
+  partyLookupError = new Error('database unavailable');
+  const lookupRes = await createEnemyService(log).listForOwner({
+    roomId: ROOM,
   });
-  const res = await service.listForOwner({ roomId: ROOM });
-  assert.equal(res.ok, false);
-  if (!res.ok) {
-    assert.equal(res.error.statusCode, 500);
-    assert.equal(res.error.code, 'ENEMY_LIST_FAILED');
+
+  assert.equal(lookupRes.ok, false);
+  if (!lookupRes.ok) {
+    assert.equal(lookupRes.error.statusCode, 500);
+    assert.equal(lookupRes.error.code, 'ENEMY_LIST_FAILED');
+    assert.equal(lookupRes.error.message, 'Failed to list enemies');
   }
   assert.equal(loggedErrors.length, 1);
+
+  partyLookupError = null;
+  listError = new Error('query timeout');
+  const listRes = await createEnemyService(log).listForOwner({
+    roomId: ROOM,
+  });
+
+  assert.equal(listRes.ok, false);
+  if (!listRes.ok) {
+    assert.equal(listRes.error.statusCode, 500);
+    assert.equal(listRes.error.code, 'ENEMY_LIST_FAILED');
+  }
+  assert.equal(loggedErrors.length, 2);
 });

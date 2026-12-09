@@ -9,7 +9,7 @@ import {
   type EnemyWriteData,
 } from '../repositories/enemy-repository.js';
 import { partyRepository } from '../repositories/party-repository.js';
-import { badRequest, notFound, type ApiHttpError } from '../errors.js';
+import { badRequest, notFound } from '../errors.js';
 import { isValidUUID } from '../utils.js';
 import { isCharacterVisibleInObrRoom } from './obr-room-visibility-service.js';
 import {
@@ -66,31 +66,7 @@ function toWriteData(body: EnemyInput): EnemyWriteData {
   };
 }
 
-export type EnemyServiceDeps = {
-  enemyRepository: Pick<
-    typeof enemyRepository,
-    'listByParty' | 'create' | 'update' | 'setHealth' | 'delete'
-  >;
-  partyRepository: Pick<typeof partyRepository, 'getPartyByObrRoomId'>;
-  isCharacterVisibleInObrRoom: typeof isCharacterVisibleInObrRoom;
-};
-
-const defaultDeps: EnemyServiceDeps = {
-  enemyRepository,
-  partyRepository,
-  isCharacterVisibleInObrRoom,
-};
-
-export function createEnemyService(
-  log: ServiceLogger,
-  deps: Partial<EnemyServiceDeps> = {}
-) {
-  const {
-    enemyRepository: enemies,
-    partyRepository: parties,
-    isCharacterVisibleInObrRoom: isVisibleInObrRoom,
-  } = { ...defaultDeps, ...deps };
-
+export function createEnemyService(log: ServiceLogger) {
   // Gates every OBR-side enemy op by the promoted Owlbear room party. The OBR
   // room id is the table capability, so enemies work for anonymous OBR GMs too.
   // DECISION (2026-07-01, review follow-up): this is deliberate room-trust —
@@ -98,17 +74,19 @@ export function createEnemyService(
   // party-service.promoteRoom). Documented in CLAUDE.md's security table.
   async function ensureRoomParty(
     roomId: string
-  ): Promise<{ partyId: string } | ApiHttpError> {
+  ): Promise<ServiceResult<{ partyId: string }>> {
     const room = typeof roomId === 'string' ? roomId.trim() : '';
     if (room.length === 0) {
-      return badRequest('INVALID_OBR_ROOM_ID', 'Owlbear room ID is required');
+      return fail(
+        badRequest('INVALID_OBR_ROOM_ID', 'Owlbear room ID is required')
+      );
     }
 
-    const party = await parties.getPartyByObrRoomId(room);
+    const party = await partyRepository.getPartyByObrRoomId(room);
     if (!party) {
-      return notFound('PARTY_NOT_FOUND', 'Party not found');
+      return fail(notFound('PARTY_NOT_FOUND', 'Party not found'));
     }
-    return { partyId: party.id };
+    return ok({ partyId: party.id });
   }
 
   return {
@@ -117,10 +95,10 @@ export function createEnemyService(
     }): Promise<ServiceResult<EnemyFull[]>> {
       try {
         const owned = await ensureRoomParty(input.roomId);
-        if ('statusCode' in owned) {
-          return fail(owned);
+        if (!owned.ok) {
+          return owned;
         }
-        const rows = await enemies.listByParty(owned.partyId);
+        const rows = await enemyRepository.listByParty(owned.value.partyId);
         return ok(
           rows.map((row) =>
             toEnemyFull(row as unknown as Record<string, unknown>)
@@ -143,16 +121,16 @@ export function createEnemyService(
       }
 
       try {
-        if (!(await isVisibleInObrRoom(input.characterId, room))) {
+        if (!(await isCharacterVisibleInObrRoom(input.characterId, room))) {
           return ok([]);
         }
 
-        const party = await parties.getPartyByObrRoomId(room);
+        const party = await partyRepository.getPartyByObrRoomId(room);
         if (!party) {
           return ok([]);
         }
 
-        const rows = await enemies.listByParty(party.id);
+        const rows = await enemyRepository.listByParty(party.id);
         return ok(
           rows.map((row) =>
             toEnemyCard(row as unknown as Record<string, unknown>)
@@ -176,11 +154,11 @@ export function createEnemyService(
     }): Promise<ServiceResult<EnemyFull>> {
       try {
         const owned = await ensureRoomParty(input.roomId);
-        if ('statusCode' in owned) {
-          return fail(owned);
+        if (!owned.ok) {
+          return owned;
         }
-        const row = await enemies.create(
-          owned.partyId,
+        const row = await enemyRepository.create(
+          owned.value.partyId,
           toWriteData(input.body)
         );
         return ok(toEnemyFull(row as unknown as Record<string, unknown>));
@@ -202,12 +180,12 @@ export function createEnemyService(
 
       try {
         const owned = await ensureRoomParty(input.roomId);
-        if ('statusCode' in owned) {
-          return fail(owned);
+        if (!owned.ok) {
+          return owned;
         }
-        const row = await enemies.update(
+        const row = await enemyRepository.update(
           input.enemyId,
-          owned.partyId,
+          owned.value.partyId,
           toWriteData(input.body)
         );
         if (!row) {
@@ -232,12 +210,12 @@ export function createEnemyService(
 
       try {
         const owned = await ensureRoomParty(input.roomId);
-        if ('statusCode' in owned) {
-          return fail(owned);
+        if (!owned.ok) {
+          return owned;
         }
-        const row = await enemies.setHealth(
+        const row = await enemyRepository.setHealth(
           input.enemyId,
-          owned.partyId,
+          owned.value.partyId,
           clampInt(input.currentHealth, 0, 999)
         );
         if (!row) {
@@ -266,10 +244,13 @@ export function createEnemyService(
 
       try {
         const owned = await ensureRoomParty(input.roomId);
-        if ('statusCode' in owned) {
-          return fail(owned);
+        if (!owned.ok) {
+          return owned;
         }
-        const count = await enemies.delete(input.enemyId, owned.partyId);
+        const count = await enemyRepository.delete(
+          input.enemyId,
+          owned.value.partyId
+        );
         if (count === 0) {
           return fail(notFound('ENEMY_NOT_FOUND', 'Enemy not found'));
         }
