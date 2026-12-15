@@ -361,6 +361,152 @@ describe("Class Items", () => {
     ]);
   });
 
+  it("pins all weapon ammo modes, pet/gear variants, and translated vs fallback interpolation in itemStamp", () => {
+    const meleeWithIgnoredAmmo = item("new:m", "weapon", "Club");
+    meleeWithIgnoredAmmo.weapon = {
+      ...meleeWithIgnoredAmmo.weapon,
+      diceCount: 1,
+      diceFaces: 4,
+      damageModifier: -1,
+      reach: "melee",
+      ammo: "counted",
+      ammoCount: 5,
+      ammoName: "Stones",
+    };
+
+    const rangedNoAmmo = item("new:r0", "weapon", "Thrown knife");
+    rangedNoAmmo.weapon = {
+      ...rangedNoAmmo.weapon,
+      diceCount: 1,
+      diceFaces: 4,
+      damageModifier: 0,
+      reach: "ranged",
+      ammo: "none",
+    };
+
+    const rangedEndless = item("new:re", "weapon", "Cursed sling");
+    rangedEndless.weapon = {
+      ...rangedEndless.weapon,
+      diceCount: 1,
+      diceFaces: 6,
+      damageModifier: 0,
+      reach: "ranged",
+      ammo: "endless",
+    };
+
+    const rangedNamed = item("new:rn", "weapon", "Crossbow");
+    rangedNamed.weapon = {
+      ...rangedNamed.weapon,
+      diceCount: 1,
+      diceFaces: 8,
+      damageModifier: 0,
+      reach: "ranged",
+      ammo: "counted",
+      ammoCount: 10,
+      ammoName: "  Silver Bolts  ",
+    };
+
+    const rangedDefaultAmmo = item("new:rd", "weapon", "Shortbow");
+    rangedDefaultAmmo.weapon = {
+      ...rangedDefaultAmmo.weapon,
+      diceCount: 1,
+      diceFaces: 6,
+      damageModifier: 0,
+      reach: "ranged",
+      ammo: "counted",
+      ammoCount: 6,
+      ammoName: "   ",
+    };
+
+    const buffPet = item("new:pb", "pet", "Imp");
+    buffPet.pet = {
+      ...buffPet.pet,
+      hp: 5,
+      action: "buff",
+      actionDie: 6,
+      humanoid: false,
+    };
+
+    const damageGear = item("new:gd", "gear", "Bomb");
+    damageGear.gear = {
+      kind: "consumable",
+      uses: 0,
+      effect: "damage",
+      effectDie: 8,
+      statuses: [],
+    };
+
+    const plainGear = item("new:gp", "gear", "Lantern");
+    plainGear.gear = {
+      kind: "carried",
+      uses: 0,
+      effect: "text",
+      effectDie: 4,
+      statuses: [],
+    };
+
+    // Fallback interpolation (no t)
+    expect(itemStamp(meleeWithIgnoredAmmo)).toBe("1d4 −1 · melee");
+    expect(itemStamp(rangedNoAmmo)).toBe("1d4 · ranged");
+    expect(itemStamp(rangedEndless)).toBe("1d6 · ranged · endless ammo");
+    expect(itemStamp(rangedNamed)).toBe("1d8 · ranged · 10 silver bolts");
+    expect(itemStamp(rangedDefaultAmmo)).toBe("1d6 · ranged · 6 ammo");
+    expect(itemStamp(buffPet)).toBe("5 HP · d6 buff");
+    expect(itemStamp(damageGear)).toBe("consumable · d8 damage");
+    expect(itemStamp(plainGear)).toBe("carried");
+
+    // Translated interpolation (t provided): verify exact keys, fallbacks, and params
+    const calls: Array<[string, string, Record<string, unknown> | undefined]> = [];
+    const fakeT = ((
+      key: string,
+      fallback: string,
+      params?: Record<string, unknown>,
+    ) => {
+      calls.push([key, fallback, params]);
+      const table: Record<string, string> = {
+        "creator.items.stamp.ranged": "dystansowa",
+        "creator.items.stamp.endless": "nieskończona amunicja",
+        "creator.items.stamp.ammo": "AMUNICJA",
+        "creator.items.stamp.armorTier": `pancerz poziom ${params?.tier}`,
+        "creator.items.stamp.hp": `${params?.hp} PŻ`,
+        "creator.items.stamp.buff": `k${params?.die} wzmocnienie`,
+        "creator.items.stamp.consumable": "zużywalny",
+        "creator.items.stamp.damage": `k${params?.die} obrażeń`,
+      };
+      return table[key] ?? fallback;
+    }) as unknown as Parameters<typeof itemStamp>[1];
+
+    expect(itemStamp(rangedEndless, fakeT)).toBe(
+      "1d6 · dystansowa · nieskończona amunicja",
+    );
+    expect(itemStamp(rangedDefaultAmmo, fakeT)).toBe(
+      "1d6 · dystansowa · 6 amunicja",
+    );
+    expect(itemStamp(item("new:a2", "armor", "Mail"), fakeT)).toBe(
+      "pancerz poziom 1",
+    );
+    expect(itemStamp(buffPet, fakeT)).toBe("5 PŻ · k6 wzmocnienie");
+    expect(itemStamp(damageGear, fakeT)).toBe("zużywalny · k8 obrażeń");
+
+    expect(calls).toContainEqual(["creator.items.stamp.endless", "endless ammo", undefined]);
+    expect(calls).toContainEqual(["creator.items.stamp.ammo", "ammo", undefined]);
+    expect(calls).toContainEqual([
+      "creator.items.stamp.armorTier",
+      "armor tier {{tier}}",
+      { tier: 1 },
+    ]);
+    expect(calls).toContainEqual([
+      "creator.items.stamp.buff",
+      "d{{die}} buff",
+      { die: 6 },
+    ]);
+    expect(calls).toContainEqual([
+      "creator.items.stamp.damage",
+      "d{{die}} damage",
+      { die: 8 },
+    ]);
+  });
+
   it("knows which ability grants an item, and flags items nobody grants", () => {
     const draft = ready({
       items: [item("new:a", "weapon", "Flail"), item("new:b", "pet", "Crow")],

@@ -426,56 +426,88 @@ export function granterOf(
   return null;
 }
 
+type StampSay = (
+  key: string,
+  fallback: string,
+  params?: Record<string, unknown>,
+) => string;
+
+function makeStampSay(t?: TFunction): StampSay {
+  return (key, fallback, params) => {
+    if (t) {
+      return t(`creator.items.stamp.${key}`, fallback, params);
+    }
+    return fallback.replace(/\{\{(\w+)\}\}/g, (_, k) => String(params?.[k]));
+  };
+}
+
+function weaponAmmoStamp(
+  weapon: ClassItemDraft["weapon"],
+  say: StampSay,
+): string | null {
+  if (weapon.reach !== "ranged" || weapon.ammo === "none") {
+    return null;
+  }
+  if (weapon.ammo === "endless") {
+    return say("endless", "endless ammo");
+  }
+  const label = weapon.ammoName.trim() || say("ammo", "ammo");
+  return `${weapon.ammoCount} ${label.toLowerCase()}`;
+}
+
+function weaponStamp(weapon: ClassItemDraft["weapon"], say: StampSay): string {
+  const modifier = weapon.damageModifier
+    ? ` ${signed(weapon.damageModifier)}`
+    : "";
+  const parts = [
+    `${weapon.diceCount}d${weapon.diceFaces}${modifier}`,
+    say(weapon.reach, weapon.reach),
+  ];
+  const ammo = weaponAmmoStamp(weapon, say);
+  if (ammo !== null) {
+    parts.push(ammo);
+  }
+  return parts.join(" · ");
+}
+
+function petStamp(pet: ClassItemDraft["pet"], say: StampSay): string {
+  const action =
+    pet.action === "buff"
+      ? say("buff", "d{{die}} buff", { die: pet.actionDie })
+      : say("attack", "d{{die}} attack", { die: pet.actionDie });
+  const parts = [say("hp", "{{hp}} HP", { hp: pet.hp }), action];
+  if (pet.humanoid) {
+    parts.push(say("humanoid", "humanoid"));
+  }
+  return parts.join(" · ");
+}
+
+function gearStamp(gear: ClassItemDraft["gear"], say: StampSay): string {
+  const parts = [say(gear.kind, gear.kind)];
+  if (gear.uses) {
+    parts.push(say("uses", "{{count}} uses", { count: gear.uses }));
+  }
+  if (gear.effect === "damage") {
+    parts.push(say("damage", "d{{die}} damage", { die: gear.effectDie }));
+  }
+  if (gear.effect === "die") {
+    parts.push(say("effect", "d{{die}} effect", { die: gear.effectDie }));
+  }
+  return parts.join(" · ");
+}
+
 /** An item's one-line result stamp, e.g. `2d4 +1 · melee`. Words come from `t` when given. */
 export function itemStamp(item: ClassItemDraft, t?: TFunction): string {
-  const say = (
-    key: string,
-    fallback: string,
-    params?: Record<string, unknown>,
-  ) =>
-    t
-      ? t(`creator.items.stamp.${key}`, fallback, params)
-      : fallback.replace(/\{\{(\w+)\}\}/g, (_, k) => String(params?.[k]));
+  const say = makeStampSay(t);
   switch (item.type) {
-    case "weapon": {
-      const w = item.weapon;
-      const damage = `${w.diceCount}d${w.diceFaces}${w.damageModifier ? ` ${signed(w.damageModifier)}` : ""}`;
-      const reach = say(w.reach, w.reach);
-      const ammo =
-        w.reach !== "ranged" || w.ammo === "none"
-          ? []
-          : w.ammo === "endless"
-            ? [say("endless", "endless ammo")]
-            : [
-                `${w.ammoCount} ${(w.ammoName.trim() || say("ammo", "ammo")).toLowerCase()}`,
-              ];
-      return [damage, reach, ...ammo].join(" · ");
-    }
+    case "weapon":
+      return weaponStamp(item.weapon, say);
     case "armor":
       return say("armorTier", "armor tier {{tier}}", { tier: item.armor.tier });
-    case "pet": {
-      const p = item.pet;
-      return [
-        say("hp", "{{hp}} HP", { hp: p.hp }),
-        p.action === "buff"
-          ? say("buff", "d{{die}} buff", { die: p.actionDie })
-          : say("attack", "d{{die}} attack", { die: p.actionDie }),
-        ...(p.humanoid ? [say("humanoid", "humanoid")] : []),
-      ].join(" · ");
-    }
-    case "gear": {
-      const g = item.gear;
-      return [
-        say(g.kind, g.kind),
-        ...(g.uses ? [say("uses", "{{count}} uses", { count: g.uses })] : []),
-        ...(g.effect === "damage"
-          ? [say("damage", "d{{die}} damage", { die: g.effectDie })]
-          : []),
-        ...(g.effect === "die"
-          ? [say("effect", "d{{die}} effect", { die: g.effectDie })]
-          : []),
-      ].join(" · ");
-    }
+    case "pet":
+      return petStamp(item.pet, say);
+    case "gear":
+      return gearStamp(item.gear, say);
   }
 }
 
