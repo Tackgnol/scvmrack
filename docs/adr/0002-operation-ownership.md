@@ -17,18 +17,20 @@ flowchart TD
     F --> Q[Feature cache policy]
     F --> C[Typed HTTP client]
     F --> A[Storage or Owlbear adapter]
-    C -. HTTP .-> R[Fastify route]
-    R --> S[Service]
-    R --> H[Schema and HTTP helpers]
+    subgraph Fastify [Fastify HTTP boundary]
+        R[Route] --> H[Schemas and HTTP helpers]
+    end
+    C -. HTTP .-> Fastify
+    R --> S[Application service]
     S --> D[Pure domain rules]
     S --> P[Repository]
     S --> E[External adapter]
     P --> DB[(Database)]
-    D --> V[Shared values]
-    H --> V
 ```
 
-Solid arrows show typical dependency directions. The dotted arrow crosses the process boundary. The apps share a wire contract via OpenAPI. Neither imports source from the other. Keep TanStack Router, React, the current MUI integration, TanStack Query, Fastify JSON schemas and shared-auth behavior. These rules require no new framework or directory layout.
+**Every business operation goes through a service.** Fastify validates request shapes, parses headers, applies rate limits and formats responses. For example, an HTTP helper can read the Owlbear room header. The service decides whether the player may edit and asks a repository for the binding. A simple liveness probe can return a status directly.
+
+Solid arrows show dependencies. The dotted arrow crosses the process boundary. Schemas and domain rules may import the same dependency-free constants, omitted for clarity. The apps share a wire contract via OpenAPI. Neither imports source from the other. Keep TanStack Router, React, the current MUI integration, TanStack Query, Fastify JSON schemas and shared-auth behavior. These rules require no new framework or directory layout.
 
 ## Import and review rules
 
@@ -78,7 +80,7 @@ Both [web](../../frontend/src/main.tsx) and [Owlbear](../../frontend/src/obr-ent
 | Caller | Allowed example | Forbidden example | Check |
 |---|---|---|---|
 | Fastify route | Validate the wire shape, read `request.appSession`, parse headers, call a service with plain inputs and `request.log`, translate the result | Query Prisma, import a repository, check party ownership, perform outbound `fetch` or compute game outcomes | G, C, R |
-| HTTP helper | Read a room header or configure a per-client rate limit | Load a binding or decide if the player may edit | G, C |
+| HTTP helper | Read a room header or configure a per-client rate limit | Call a repository or external API, load a binding or decide if the player may edit | G, C |
 | JSON schema | Define request and response shapes, reuse neutral enumerations and serialize the declared fields | Import a service, fetch a class or decide whether a pool may offer it | G, C |
 | Service | Authorize, coordinate repository and adapter calls, supply inputs to domain functions and map outcomes to `ServiceResult<T>` | Import a route, accept `FastifyReply`, call Prisma or open a raw HTTP connection | G, C, R |
 | Domain calculation | Calculate modifiers from supplied stats and rules, or use explicit rolls and catalog values | Read the database, environment, clock, SDK, random source or Fastify schema at runtime | G, C, R |
