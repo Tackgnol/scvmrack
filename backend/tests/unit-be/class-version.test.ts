@@ -37,6 +37,94 @@ test('a save keeps saved keys, gives new entries unused ones, and replaces only 
   assert.equal(plan.abilities[0].modifiers[0].source, 'Kept');
 });
 
+test('planVersionWrite shares table-row text keys, maps item grants, and preserves retired keys', () => {
+  const newWeapon: ClassDraft['items'][number] = {
+    ref: 'new:flail',
+    type: 'weapon',
+    name: { en: '  Bone Flail  ', pl: 'Kościany Korbacz' },
+    description: { en: 'Jagged', pl: '' },
+    silver: 0,
+    modifiers: [],
+    weapon: {
+      diceCount: 1,
+      diceFaces: 6,
+      damageModifier: 0,
+      reach: 'melee',
+      ammo: 'none',
+      ammoCount: 0,
+      ammoName: '',
+    },
+  };
+  const newPet: ClassDraft['items'][number] = {
+    ref: 'new:crow',
+    type: 'pet',
+    name: { en: 'Crow', pl: 'Kruk' },
+    description: { en: 'Watches', pl: 'Patrzy' },
+    silver: 0,
+    modifiers: [],
+    pet: { hp: 3, action: 'attack', actionDie: 4, humanoid: false },
+  };
+  const draft: ClassDraft = {
+    ...blankClassDraft(),
+    languages: ['en', 'pl'],
+    name: { en: 'Witch', pl: 'Wiedźma' },
+    description: { en: 'Cursed', pl: 'Przeklęta' },
+    gettingBetterNote: { en: '  Extra omen  ', pl: '' },
+    origins: [
+      { key: 'cc.7.origin.2', en: 'Swamp', pl: 'Bagno' },
+      { en: 'Mire', pl: 'Trzęsawisko' },
+    ],
+    items: [newWeapon, newPet],
+    abilities: [
+      {
+        ...ability('cc.7.ability.2', 'Hex'),
+        random: true,
+        grantItem: 'new:flail',
+        grantPet: 'new:crow',
+        table: {
+          die: 4,
+          rows: [
+            { text: { en: 'Row one', pl: 'Wiersz jeden' }, itemRef: 'new:flail' },
+            { text: { en: 'Row two', pl: '' }, itemRef: 'catalog.dagger' },
+          ],
+        },
+      },
+    ],
+  };
+
+  const plan = planVersionWrite(7, draft, {
+    textKeys: ['cc.7.origin.1', 'cc.7.origin.2', 'cc.7.ability.1', 'cc.7.ability.2'],
+    modifierAbilityKeys: ['cc.7.ability.1', 'cc.7.ability.2'],
+    itemKeys: ['weapons.cc-7-1'],
+  });
+
+  assert.deepEqual(plan.originKeys, ['cc.7.origin.2', 'cc.7.origin.3']);
+  assert.deepEqual(plan.items.map((i) => ({ key: i.key, source: i.source, position: i.position })), [
+    { key: 'weapons.cc-7-2', source: 'Bone Flail', position: 1 },
+    { key: 'pets.cc-7-3', source: 'Crow', position: 2 },
+  ]);
+  assert.equal(plan.columns.gettingBetterNoteKey, 'cc.7.getting_better_note');
+
+  const [plannedAbility] = plan.abilities;
+  assert.equal(plannedAbility.grantItemKey, 'weapons.cc-7-2');
+  assert.equal(plannedAbility.grantPetKey, 'pets.cc-7-3');
+  assert.deepEqual(plannedAbility.tableRows, [
+    { roll: 1, textKey: 'cc.7.ability.2.table.1', itemKey: 'weapons.cc-7-2' },
+    { roll: 2, textKey: 'cc.7.ability.2.table.2', itemKey: 'catalog.dagger' },
+  ]);
+
+  const translationKeys = new Set(plan.translations.map((t) => `${t.locale}:${t.key}`));
+  assert.ok(translationKeys.has('en:cc.7.ability.2.table.1'));
+  assert.ok(translationKeys.has('pl:cc.7.ability.2.table.1'));
+  assert.ok(translationKeys.has('en:cc.7.ability.2.table.2'));
+  assert.ok(!translationKeys.has('pl:cc.7.ability.2.table.2'), 'blank translations are omitted');
+  assert.ok(
+    plan.translations.some((t) => t.key === 'cc.7.getting_better_note' && t.value === 'Extra omen')
+  );
+  assert.ok(!plan.replaced.textKeys.includes('cc.7.origin.1'), 'retired origin stays unreplaced');
+  assert.ok(!plan.replaced.textKeys.includes('cc.7.ability.1'), 'retired ability stays unreplaced');
+});
+
 test('a version saved without dice reads back with the classless defaults', () => {
   const cls = {
     id: 7,
