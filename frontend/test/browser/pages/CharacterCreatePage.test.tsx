@@ -119,6 +119,26 @@ describe('CharacterCreatePage', () => {
     expect(start).toHaveBeenCalledWith({ classId: 1 });
   });
 
+  it('scopes an Owlbear forge to the room and player from the URL', async () => {
+    mockDraftState({ phase: 'class-gate', draft: null, preview: null });
+    const originalUrl = window.location.href;
+    const url = new URL(originalUrl);
+    url.searchParams.set('obrRoom', 'room-qa');
+    url.searchParams.set('obrPlayer', 'player-qa');
+    window.history.replaceState(window.history.state, '', url);
+
+    try {
+      render(<BrowserTestProvider><CharacterCreatePage /></BrowserTestProvider>);
+
+      await expect.element(page.getByTestId('mock-class-gate')).toBeVisible();
+      expect(useCharacterDraft).toHaveBeenCalledWith('en', expect.objectContaining({
+        scope: { kind: 'obr-room', roomId: 'room-qa', playerId: 'player-qa' },
+      }));
+    } finally {
+      window.history.replaceState(window.history.state, '', originalUrl);
+    }
+  });
+
   it('shows all sections and the confirm bar in the sheet phase', async () => {
     mockDraftState();
     render(<BrowserTestProvider><CharacterCreatePage /></BrowserTestProvider>);

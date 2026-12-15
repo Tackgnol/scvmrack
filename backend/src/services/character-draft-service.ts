@@ -17,7 +17,10 @@ import { characterRepository } from '../repositories/character-repository.js';
 import { unauthorized } from '../errors.js';
 import { rollCharacterData } from './character-generation.js';
 import { classChoiceError, pickPoolClass } from './character-class-choice.js';
-import { resolvePartyClassPool } from './party-class-pool-service.js';
+import {
+  classPoolScopeFromQuery,
+  resolvePartyClassPool,
+} from './party-class-pool-service.js';
 import {
   fail,
   ok,
@@ -105,7 +108,9 @@ export function createCharacterDraftService(log: ServiceLogger) {
       }
 
       try {
-        const pool = await resolvePartyClassPool(input.inviteToken, input.obrRoomId);
+        const pool = await resolvePartyClassPool(
+          classPoolScopeFromQuery(input.inviteToken, input.obrRoomId)
+        );
         if (!pool.ok) {
           return fail(pool.error);
         }
@@ -159,7 +164,9 @@ export function createCharacterDraftService(log: ServiceLogger) {
       }
 
       try {
-        const pool = await resolvePartyClassPool(input.inviteToken, input.obrRoomId);
+        const pool = await resolvePartyClassPool(
+          classPoolScopeFromQuery(input.inviteToken, input.obrRoomId)
+        );
         if (!pool.ok) {
           return fail(pool.error);
         }
@@ -197,7 +204,9 @@ export function createCharacterDraftService(log: ServiceLogger) {
       obrRoomId?: string | null;
     }): Promise<ServiceResult<ClassList>> {
       try {
-        const pool = await resolvePartyClassPool(input.inviteToken, input.obrRoomId);
+        const pool = await resolvePartyClassPool(
+          classPoolScopeFromQuery(input.inviteToken, input.obrRoomId)
+        );
         if (!pool.ok) {
           return fail(pool.error);
         }

@@ -32,7 +32,7 @@ describe("ObrRoomPoolSummary", () => {
     await expect
       .element(page.getByText("Classes this room rolls: Fanged Deserter, Gutterborn Scum, Classless. Only the party's owner can change them."))
       .toBeVisible();
-    await expect.poll(() => vi.mocked(fetchClasses).mock.calls[0]?.[3]).toBe("room-1");
+    await expect.poll(() => vi.mocked(fetchClasses).mock.calls[0]?.[2]).toEqual({ kind: "obr-room", roomId: "room-1" });
   });
 
   it.each([

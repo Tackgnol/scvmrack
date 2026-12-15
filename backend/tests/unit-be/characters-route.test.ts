@@ -237,11 +237,20 @@ mock.module('../../src/repositories/character-repository.js', {
   },
 });
 
-const scopeTokens: Array<string | null | undefined> = [];
+const scopeTokens: Array<{ kind: string; inviteToken?: string; obrRoomId?: string }> = [];
 mock.module('../../src/services/party-class-pool-service.js', {
   namedExports: {
-    resolvePartyClassPool: async (token: string | null | undefined) => {
-      scopeTokens.push(token);
+    classPoolScopeFromQuery: (inviteToken?: string | null, obrRoomId?: string | null) => {
+      if (inviteToken) {
+        return { kind: 'invite', inviteToken };
+      }
+      if (obrRoomId) {
+        return { kind: 'obrRoom', obrRoomId };
+      }
+      return { kind: 'book' };
+    },
+    resolvePartyClassPool: async (scope: { kind: string; inviteToken?: string; obrRoomId?: string }) => {
+      scopeTokens.push(scope);
       return { ok: true, value: { classIds: [1, 2, 3, 4, 5, 6], acceptedClassIds: [1, 2, 3, 4, 5, 6], classlessEnabled: true, party: null } };
     },
   },
@@ -458,7 +467,7 @@ test('POST /new hands the invite to the class scope', async () => {
   });
 
   assert.equal(response.statusCode, 201);
-  assert.deepEqual(scopeTokens, ['invite-token-1']);
+  assert.deepEqual(scopeTokens, [{ kind: 'invite', inviteToken: 'invite-token-1' }]);
 
   await app.close();
 });
