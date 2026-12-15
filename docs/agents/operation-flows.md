@@ -209,4 +209,4 @@ These are follow-ups from [RPG-416](https://linear.app/rpgtoolsco/issue/RPG-416)
 | The [tunnel](../../backend/src/routes/tunnel.ts) both checks the envelope and forwards it. [Owlbear access](../../backend/src/lib/obr-character-access.ts) influences several sheet operations | [RPG-429](https://linear.app/rpgtoolsco/issue/RPG-429), [RPG-431](https://linear.app/rpgtoolsco/issue/RPG-431) |
 | The editor owns retries while other sheet writers can also replace the cached character | [RPG-311](https://linear.app/rpgtoolsco/issue/RPG-311), [RPG-425](https://linear.app/rpgtoolsco/issue/RPG-425) |
 
-[Next decision](https://linear.app/rpgtoolsco/issue/[RPG-418](https://linear.app/rpgtoolsco/issue/RPG-418)) · [Dependency checks](https://linear.app/rpgtoolsco/issue/[RPG-419](https://linear.app/rpgtoolsco/issue/RPG-419)) · [CI baseline](https://linear.app/rpgtoolsco/issue/[RPG-420](https://linear.app/rpgtoolsco/issue/RPG-420))
+[Proposed ADR 0002](../adr/0002-operation-ownership.md) · [Decision review](https://linear.app/rpgtoolsco/issue/RPG-418) · [Dependency checks](https://linear.app/rpgtoolsco/issue/RPG-419) · [CI baseline](https://linear.app/rpgtoolsco/issue/RPG-420)

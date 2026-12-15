@@ -89,6 +89,8 @@ React Doctor baseline: see STD-009 under **Known deviations** below.
 
 Trace an operation through the [HTTP index](docs/agents/operation-index.md) and [data flows](docs/agents/operation-flows.md) before changing its owner or cache behavior.
 
+See [proposed ADR 0002](docs/adr/0002-operation-ownership.md) for the import rules, target flows and review checklist.
+
 ### Backend Structure
 
 ```text
