@@ -92,7 +92,7 @@ export default fp(async function testRoutesPlugin(fastify: FastifyInstance) {
     const roller = new Roller({ engine: new OSRandomEngine() });
     let characterId: string;
     try {
-      const pool = await resolvePartyClassPool(null);
+      const pool = await resolvePartyClassPool({ kind: 'book' });
       const classId = pool.ok ? await pickPoolClass(pool.value, roller) : pool;
       if (!classId.ok) {
         throw new Error('No Book Class to roll');
