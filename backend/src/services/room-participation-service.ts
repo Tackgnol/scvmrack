@@ -44,6 +44,73 @@ async function readRoomParticipation(
   };
 }
 
+type RoomParticipationSnapshot = Awaited<
+  ReturnType<typeof readRoomParticipation>
+>;
+
+type UpdateBindingInput = {
+  roomId: string;
+  kind: 'player' | 'token';
+  id: string;
+  characterId?: string;
+  playerId?: string | null;
+  connectionId?: string | null;
+  session: AppSession;
+};
+
+function tokenBindingAdapter(
+  ops: RoomParticipationOps,
+  before: RoomParticipationSnapshot,
+  input: UpdateBindingInput
+) {
+  return {
+    existing: before.tokens.find((row) => row.tokenId === input.id),
+    set: async (characterId: string) => {
+      const row = await ops.setToken({ ...input, characterId });
+      return {
+        roomId: input.roomId,
+        tokenId: row.obrTokenId,
+        playerId: row.assignedPlayerId,
+        characterId: row.characterId,
+        generation: row.generation,
+      };
+    },
+    clear: () => ops.clearToken(input.id),
+  };
+}
+
+function playerBindingAdapter(
+  ops: RoomParticipationOps,
+  before: RoomParticipationSnapshot,
+  input: UpdateBindingInput
+) {
+  return {
+    existing: before.players.find((row) => row.playerId === input.id),
+    set: async (characterId: string) => {
+      const row = await ops.setPlayer({ ...input, characterId });
+      return {
+        roomId: input.roomId,
+        playerId: row.obrPlayerId,
+        connectionId: row.obrConnectionId,
+        characterId: row.characterId,
+        assignedByPlayerId: row.assignedByPlayerId,
+      };
+    },
+    clear: () => ops.clearPlayer(input.id),
+  };
+}
+
+function bindingAdapterFor(
+  ops: RoomParticipationOps,
+  before: RoomParticipationSnapshot,
+  input: UpdateBindingInput
+) {
+  if (input.kind === 'token') {
+    return tokenBindingAdapter(ops, before, input);
+  }
+  return playerBindingAdapter(ops, before, input);
+}
+
 export function createRoomParticipationService(
   log: ServiceLogger,
   bus?: PartyEventBus
@@ -84,52 +151,13 @@ export function createRoomParticipationService(
         );
       }
     },
-    async updateBinding(input: {
-      roomId: string;
-      kind: 'player' | 'token';
-      id: string;
-      characterId?: string;
-      playerId?: string | null;
-      connectionId?: string | null;
-      session: AppSession;
-    }) {
+    async updateBinding(input: UpdateBindingInput) {
       try {
         return await roomParticipationRepository.transaction(
           input.roomId,
           async (ops) => {
             const before = await readRoomParticipation(ops, input.session);
-            const binding = {
-              token: {
-                existing: before.tokens.find((row) => row.tokenId === input.id),
-                set: async (characterId: string) => {
-                  const row = await ops.setToken({ ...input, characterId });
-                  return {
-                    roomId: input.roomId,
-                    tokenId: row.obrTokenId,
-                    playerId: row.assignedPlayerId,
-                    characterId: row.characterId,
-                    generation: row.generation,
-                  };
-                },
-                clear: () => ops.clearToken(input.id),
-              },
-              player: {
-                existing: before.players.find(
-                  (row) => row.playerId === input.id
-                ),
-                set: async (characterId: string) => {
-                  const row = await ops.setPlayer({ ...input, characterId });
-                  return {
-                    roomId: input.roomId,
-                    playerId: row.obrPlayerId,
-                    connectionId: row.obrConnectionId,
-                    characterId: row.characterId,
-                    assignedByPlayerId: row.assignedByPlayerId,
-                  };
-                },
-                clear: () => ops.clearPlayer(input.id),
-              },
-            }[input.kind];
+            const binding = bindingAdapterFor(ops, before, input);
             const characterId =
               input.characterId ?? binding.existing?.characterId;
             if (!characterId) {
