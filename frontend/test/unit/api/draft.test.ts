@@ -10,7 +10,7 @@ const fetchMock = vi.hoisted(() => vi.fn<typeof fetch>());
 vi.mock('@/api', () => ({
   client: createClient<paths>({
     baseUrl: 'http://api.test',
-    fetch: (input, init) => fetchMock(input, init),
+    fetch: fetchMock,
   }),
 }));
 

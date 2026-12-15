@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from 'vitest-browser-react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -92,6 +92,28 @@ describe('ClassGate', () => {
     renderWithQuery(<ClassGate onPick={onPick} busy={true} />);
 
     await expect.element(page.getByTestId('class-gate-random')).toBeDisabled();
+  });
+
+  it('shows an offline warning and loads classes automatically on reconnect', async () => {
+    const wasOnline = onlineManager.isOnline();
+    onlineManager.setOnline(false);
+    try {
+      renderWithQuery(<ClassGate onPick={onPick} busy={false} />);
+
+      await expect.element(page.getByRole('alert')).toHaveTextContent(/offline/i);
+      await expect.element(page.getByRole('progressbar')).not.toBeInTheDocument();
+      await expect.element(page.getByRole('button', { name: /retry/i })).not.toBeInTheDocument();
+      expect(fetchClasses).not.toHaveBeenCalled();
+
+      onlineManager.setOnline(true);
+
+      await expect.element(page.getByText('Esoteric Hermit')).toBeVisible();
+      await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+      expect(fetchClasses).toHaveBeenCalledTimes(1);
+      expect(sentryMocks.captureException).not.toHaveBeenCalled();
+    } finally {
+      onlineManager.setOnline(wasOnline);
+    }
   });
 
   it('reports a failed class load and recovers when retry succeeds', async () => {

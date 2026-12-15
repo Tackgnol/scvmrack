@@ -96,7 +96,7 @@ export function ClassGate({
 
   // Keyed on primitive locale + scope values (never `t` or object identity) so i18n
   // warm-up or re-renders never abort and restart an in-flight class fetch.
-  const { data, isError, isFetchedAfterMount, isFetching, isSuccess, refetch } = useQuery({
+  const { data, fetchStatus, isError, isFetchedAfterMount, isPaused, isSuccess, refetch } = useQuery({
     queryKey: ['characters', 'classes', locale, scope.kind, scopeId],
     queryFn: ({ signal }) => loadClassesWithTimeout(locale, scope, signal, loadTimeoutMs),
     staleTime: 0,
@@ -108,9 +108,10 @@ export function ClassGate({
 
   // Never show cached choices from an earlier mount (e.g. after returning from CLASS_NOT_AVAILABLE)
   // until this gate's own request succeeds.
-  const list = isFetchedAfterMount && isSuccess && !isFetching ? data : null;
+  const settled = isFetchedAfterMount && fetchStatus === 'idle';
+  const list = settled && isSuccess ? data : null;
   const classes = list?.classes ?? null;
-  const loadFailed = isFetchedAfterMount && isError && !isFetching;
+  const loadFailed = settled && isError;
 
   return (
     <Box sx={styles.root}>
@@ -128,6 +129,11 @@ export function ClassGate({
         </Typography>
       </Box>
 
+      {isPaused && (
+        <Alert severity="warning" sx={{ mt: 2 }}>
+          {t('create.classLoadOffline', "You're offline. Classes will load when you reconnect.")}
+        </Alert>
+      )}
       {loadFailed && (
         <Alert severity="error" sx={{ mt: 2 }}>
           {t('create.classLoadError', 'Failed to load classes')}
@@ -141,7 +147,7 @@ export function ClassGate({
           </Button>
         </Alert>
       )}
-      {!classes && !loadFailed && (
+      {fetchStatus === 'fetching' && (
         <Box sx={styles.loading}>
           <CircularProgress color="inherit" />
         </Box>
