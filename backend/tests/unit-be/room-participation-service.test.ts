@@ -250,6 +250,94 @@ test('an old GM assignment cannot be rebound after its member has left', async (
   });
   assert.ok(!result.ok);
   assert.equal(result.error.statusCode, 403);
+  assert.equal(result.error.code, 'BINDING_ACCESS_DENIED');
+  assert.deepEqual(state.writes, []);
+});
+
+test('updateBinding pins both player and token response shapes for character owner and GM', async () => {
+  const owner: AppSession = { user: { id: 'player' } };
+  const playerResult = await service().updateBinding({
+    roomId: 'room',
+    kind: 'player',
+    id: 'player',
+    characterId,
+    session: owner,
+  });
+  assert.ok(playerResult.ok);
+  assert.deepEqual(playerResult.value, {
+    roomId: 'room',
+    playerId: 'player',
+    connectionId: null,
+    characterId,
+    assignedByPlayerId: 'player',
+  });
+
+  const tokenResult = await service().updateBinding({
+    roomId: 'room',
+    kind: 'token',
+    id: 'token',
+    characterId,
+    session: owner,
+  });
+  assert.ok(tokenResult.ok);
+  assert.deepEqual(tokenResult.value, {
+    roomId: 'room',
+    tokenId: 'token',
+    playerId: null,
+    characterId,
+    generation: 'fresh-generation',
+  });
+  assert.deepEqual(state.writes, ['player', 'token']);
+});
+
+test('updateBinding clears existing player and token bindings for owner or GM and no-ops when missing', async () => {
+  const owner: AppSession = { user: { id: 'player' } };
+  const clearedPlayer = await service().updateBinding({
+    roomId: 'room',
+    kind: 'player',
+    id: 'player',
+    session: owner,
+  });
+  assert.ok(clearedPlayer.ok);
+  assert.equal(clearedPlayer.value, null);
+
+  // Even after the character leaves the party, the room GM may clear a stale token binding.
+  state.member = false;
+  const clearedToken = await service().updateBinding({
+    roomId: 'room',
+    kind: 'token',
+    id: 'token',
+    session: gm,
+  });
+  assert.ok(clearedToken.ok);
+  assert.equal(clearedToken.value, null);
+  assert.deepEqual(state.writes, ['clear-player', 'clear-token']);
+
+  // Clearing a binding that does not exist is a no-op with zero writes.
+  state.bound = false;
+  state.writes = [];
+  const noOp = await service().updateBinding({
+    roomId: 'room',
+    kind: 'token',
+    id: 'token',
+    session: null,
+  });
+  assert.ok(noOp.ok);
+  assert.equal(noOp.value, null);
+  assert.deepEqual(state.writes, []);
+});
+
+test('updateBinding rejects unauthenticated writes with 401 BINDING_ACCESS_DENIED', async () => {
+  const result = await service().updateBinding({
+    roomId: 'room',
+    kind: 'player',
+    id: 'player',
+    characterId,
+    session: null,
+  });
+  assert.ok(!result.ok);
+  assert.equal(result.error.statusCode, 401);
+  assert.equal(result.error.code, 'BINDING_ACCESS_DENIED');
   assert.deepEqual(state.writes, []);
 });
 

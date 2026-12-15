@@ -230,17 +230,23 @@ export const authMiddleware: Middleware = {
 // OBR Character Access Middleware
 // ============================================
 const CHARACTER_DETAIL_RE = /^\/api\/characters\/[0-9a-f-]+$/i;
+const CHARACTER_IMPROVEMENT_RE =
+    /^\/api\/characters\/[0-9a-f-]+\/improvements\/(?:preview|[0-9a-f-]+\/(?:reroll\/[^/]+|apply))$/i;
 const OBR_CHARACTER_METHODS = new Set(["GET", "PATCH"]);
+
+function shouldAttachObrCharacterAccess(method: string, pathname: string): boolean {
+    const upper = method.toUpperCase();
+    if (OBR_CHARACTER_METHODS.has(upper) && CHARACTER_DETAIL_RE.test(pathname)) {
+        return true;
+    }
+    return upper === "POST" && CHARACTER_IMPROVEMENT_RE.test(pathname);
+}
 
 export const obrCharacterAccessMiddleware: Middleware = {
     onRequest({ request }) {
         requireVerifiedSession();
-        if (!OBR_CHARACTER_METHODS.has(request.method.toUpperCase())) {
-            return request;
-        }
-
         const url = new URL(request.url);
-        if (!CHARACTER_DETAIL_RE.test(url.pathname)) {
+        if (!shouldAttachObrCharacterAccess(request.method, url.pathname)) {
             return request;
         }
 

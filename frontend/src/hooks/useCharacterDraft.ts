@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   type AbilityStat,
   type ClasslessStatOption,
@@ -36,8 +37,6 @@ type Options = {
 };
 
 const UNAVAILABLE_CLASS_CODES = new Set(['CLASS_NOT_AVAILABLE', 'CLASSLESS_NOT_AVAILABLE']);
-const UNAVAILABLE_CLASS_MESSAGE =
-  'That class is no longer available here. Pick again from the classes on offer.';
 
 function isUnavailableClass(error: unknown): boolean {
   const code = getApiErrorCode(error);
@@ -57,15 +56,12 @@ function choiceFromDraft(draft: CharacterDraft): StartChoice {
   return choice;
 }
 
-function fallbackT(_key: string, fallback: string): string {
-  return fallback;
-}
-
 /**
  * State machine for the creation flow. The draft seed bundle is persisted;
  * previews are always re-derived from the server.
  */
 export function useCharacterDraft(locale: string, options: Options = {}) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const privacyAcknowledged = usePrivacyAcknowledged();
   const [phase, setPhase] = useState<DraftPhase>('class-gate');
@@ -82,6 +78,12 @@ export function useCharacterDraft(locale: string, options: Options = {}) {
   const abortRef = useRef<AbortController | null>(null);
   const onCreatedRef = useRef(options.onCreated);
   onCreatedRef.current = options.onCreated;
+  const tRef = useRef(t);
+  tRef.current = t;
+  const translate = useCallback(
+    (key: string, fallback: string) => tRef.current(key, fallback),
+    [],
+  );
   const { scope = STANDALONE_CREATION_SCOPE } = options;
   // A scoped forge keeps its own saved draft so a solo draft never leaks into it.
   const scopeKey = creationScopeId(scope);
@@ -157,13 +159,19 @@ export function useCharacterDraft(locale: string, options: Options = {}) {
         }
         clearStored();
         setPhase('class-gate');
-        setError(getUserFacingApiErrorMessage(e, fallbackT, 'Failed to roll a draft'));
+        setError(
+          getUserFacingApiErrorMessage(
+            e,
+            translate,
+            translate('create.errors.roll', 'Failed to roll a draft'),
+          ),
+        );
       } finally {
         busyRef.current = false;
         setIsStarting(false);
       }
     },
-    [locale, scope, applyResponse, clearStored, queryClient, privacyAcknowledged],
+    [locale, scope, applyResponse, clearStored, queryClient, privacyAcknowledged, translate],
   );
 
   const reroll = useCallback(
@@ -200,16 +208,27 @@ export function useCharacterDraft(locale: string, options: Options = {}) {
           return;
         }
         if (isUnavailableClass(e)) {
-          backToClassGate(UNAVAILABLE_CLASS_MESSAGE);
+          backToClassGate(
+            translate(
+              'create.errors.classUnavailable',
+              'That class is no longer available here. Pick again from the classes on offer.',
+            ),
+          );
           return;
         }
-        setError(getUserFacingApiErrorMessage(e, fallbackT, 'Failed to re-roll'));
+        setError(
+          getUserFacingApiErrorMessage(
+            e,
+            translate,
+            translate('create.errors.reroll', 'Failed to re-roll'),
+          ),
+        );
       } finally {
         busyRef.current = false;
         setRollingSection(null);
       }
     },
-    [draft, locale, scope, applyResponse, backToClassGate],
+    [draft, locale, scope, applyResponse, backToClassGate, translate],
   );
 
   const setName = useCallback((rawName: string) => {
@@ -256,13 +275,19 @@ export function useCharacterDraft(locale: string, options: Options = {}) {
         if (e instanceof DOMException && e.name === 'AbortError') {
           return;
         }
-        setError(getUserFacingApiErrorMessage(e, fallbackT, 'Failed to choose stat rolls'));
+        setError(
+          getUserFacingApiErrorMessage(
+            e,
+            translate,
+            translate('create.errors.chooseStats', 'Failed to choose stat rolls'),
+          ),
+        );
       } finally {
         busyRef.current = false;
         setIsChoosingStats(false);
       }
     },
-    [draft, locale, scope, applyResponse],
+    [draft, locale, scope, applyResponse, translate],
   );
 
   const confirm = useCallback(async (replace = false) => {
@@ -294,15 +319,26 @@ export function useCharacterDraft(locale: string, options: Options = {}) {
         return;
       }
       if (isUnavailableClass(e)) {
-        backToClassGate(UNAVAILABLE_CLASS_MESSAGE);
+        backToClassGate(
+          translate(
+            'create.errors.classUnavailable',
+            'That class is no longer available here. Pick again from the classes on offer.',
+          ),
+        );
         return;
       }
-      setError(getUserFacingApiErrorMessage(e, fallbackT, 'Failed to create character'));
+      setError(
+        getUserFacingApiErrorMessage(
+          e,
+          translate,
+          translate('create.errors.confirm', 'Failed to create character'),
+        ),
+      );
     } finally {
       busyRef.current = false;
       setIsConfirming(false);
     }
-  }, [draft, locale, scope, clearStored, backToClassGate, queryClient]);
+  }, [draft, locale, scope, clearStored, backToClassGate, queryClient, translate]);
 
   const restart = useCallback(() => {
     abortRef.current?.abort();

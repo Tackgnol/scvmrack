@@ -1,5 +1,5 @@
 import type { ObrBindingsDb } from '@tackgnol/rpgtools-owlbear/server';
-import prisma from './prisma.js';
+import prisma from '../lib/prisma.js';
 
 const playerBindingSelect = {
   obrRoomId: true,
@@ -25,7 +25,7 @@ function toPlayerRow(row: {
   };
 }
 
-export const obrBindingsDb: Pick<
+export const obrBindingsRepository: Pick<
   ObrBindingsDb,
   'getPlayerBinding' | 'filterCharacterIdsInRoom'
 > = {

@@ -468,24 +468,107 @@ test('queues patches and applies them optimistically to the cache', async () => 
   expect(server.requests).toHaveLength(0);
 });
 
-test('warns on reload while an edit is queued or saving, then stops after it is saved', async () => {
+test('tracks pending edits while an edit is queued or saving, including across sheet switches, then clears after saving', async () => {
+  const { queryClient } = makeCache(
+    { id: 'char-1', habit: 'Old habit' },
+    { id: 'char-2', habit: 'Other habit' }
+  );
+  const server = fakeServer();
+  const sheet = openSheet(queryClient, { id: 'char-1' });
+
+  expect(sheet.editor.hasPendingEdits).toBe(false);
+  act(() => sheet.editor.updateField('habit', 'Pending habit'));
+  expect(sheet.editor.hasPendingEdits).toBe(true);
+  await wait(SAVE_DELAY);
+  expect(server.requests).toHaveLength(1);
+  expect(sheet.editor.hasPendingEdits).toBe(true);
+
+  sheet.switchTo({ id: 'char-2' });
+  expect(sheet.editor.hasPendingEdits).toBe(true);
+
+  await server.saves({ id: 'char-1', habit: 'Pending habit' });
+  expect(sheet.editor.hasPendingEdits).toBe(false);
+});
+
+test('flushBeforeLeaving settles true after saving pending edits and false when retries exhaust or auth expires', async () => {
   const { queryClient } = makeCache({ id: 'char-1', habit: 'Old habit' });
   const server = fakeServer();
   const sheet = openSheet(queryClient, { id: 'char-1' });
-  const attemptsToLeave = () => {
-    const event = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(event);
-    return event.defaultPrevented;
-  };
 
-  expect(attemptsToLeave()).toBe(false);
-  act(() => sheet.editor.updateField('habit', 'Pending habit'));
-  expect(attemptsToLeave()).toBe(true);
-  await wait(SAVE_DELAY);
+  await expect(sheet.editor.flushBeforeLeaving()).resolves.toBe(true);
+  expect(server.requests).toHaveLength(0);
+
+  // Pending edit flushes immediately and allows leaving once saved.
+  act(() => sheet.editor.updateField('habit', 'Saved before leaving'));
+  let decision: boolean | undefined;
+  let leavePromise!: Promise<boolean>;
+  await perform(() => {
+    leavePromise = sheet.editor.flushBeforeLeaving().then((allowed) => {
+      decision = allowed;
+      return allowed;
+    });
+  });
   expect(server.requests).toHaveLength(1);
-  expect(attemptsToLeave()).toBe(true);
-  await server.saves({ id: 'char-1', habit: 'Pending habit' });
-  expect(attemptsToLeave()).toBe(false);
+  expect(decision).toBeUndefined();
+  await server.saves({ id: 'char-1', habit: 'Saved before leaving' });
+  await expect(leavePromise).resolves.toBe(true);
+
+  // Failed save exhausts retries (3 attempts) and keeps navigation blocked until manual Retry succeeds.
+  act(() => sheet.editor.updateField('habit', 'Kept after failure'));
+  let failedDecision: boolean | undefined;
+  let failedLeavePromise!: Promise<boolean>;
+  await perform(() => {
+    failedLeavePromise = sheet.editor.flushBeforeLeaving().then((allowed) => {
+      failedDecision = allowed;
+      return allowed;
+    });
+  });
+  await server.rejects(503, { code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' });
+  expect(failedDecision).toBeUndefined();
+  await wait(SAVE_DELAY);
+  await server.rejects(503, { code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' });
+  expect(failedDecision).toBeUndefined();
+  await wait(SAVE_DELAY);
+  await server.rejects(503, { code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' });
+  await expect(failedLeavePromise).resolves.toBe(false);
+  expect(server.requests).toHaveLength(4);
+
+  await perform(() => sheet.editor.retrySave());
+  await server.saves({ id: 'char-1', habit: 'Kept after failure' });
+  await expect(sheet.editor.flushBeforeLeaving()).resolves.toBe(true);
+
+  // Awaiting auth blocks leaving immediately without sending another PATCH.
+  act(() => sheet.editor.updateField('habit', 'Blocked by 401'));
+  await wait(SAVE_DELAY);
+  await server.rejects(401, { code: 'UNAUTHORIZED' });
+  const requestsBeforeLeave = server.requests.length;
+  await expect(sheet.editor.flushBeforeLeaving()).resolves.toBe(false);
+  expect(server.requests).toHaveLength(requestsBeforeLeave);
+});
+
+test('flushBeforeLeaving resolves false if the sheet switches characters or unmounts while saving', async () => {
+  const { queryClient } = makeCache(
+    { id: 'char-1', habit: 'First' },
+    { id: 'char-2', habit: 'Second' }
+  );
+  fakeServer();
+  const sheet = openSheet(queryClient, { id: 'char-1' });
+
+  act(() => sheet.editor.updateField('habit', 'Edited first'));
+  let leaveOnSwitch!: Promise<boolean>;
+  await perform(() => {
+    leaveOnSwitch = sheet.editor.flushBeforeLeaving();
+  });
+  sheet.switchTo({ id: 'char-2' });
+  await expect(leaveOnSwitch).resolves.toBe(false);
+
+  act(() => sheet.editor.updateField('habit', 'Edited second'));
+  let leaveOnUnmount!: Promise<boolean>;
+  await perform(() => {
+    leaveOnUnmount = sheet.editor.flushBeforeLeaving();
+  });
+  sheet.close();
+  await expect(leaveOnUnmount).resolves.toBe(false);
 });
 
 test('flushes the queued patch to the server', async () => {
@@ -875,6 +958,79 @@ test('REGRESSION: after a save in one language, switching language shows that la
     silver: 6,
     trait1: 'egocentric',
   });
+});
+
+test('switching language during an in-flight PATCH refreshes the active locale without leaking the prior locale response', async () => {
+  const { queryClient, cached, isStale, watchRefetches } = makeCache({
+    id: 'char-1',
+    updatedAt: '2026-10-16T09:00:00.000Z',
+    silver: 0,
+    trait1: 'egocentric',
+  });
+  writeCharacter(
+    queryClient,
+    'char-1',
+    'pl',
+    asCharacter({
+      id: 'char-1',
+      updatedAt: '2026-10-16T09:00:00.000Z',
+      silver: 0,
+      trait1: 'egocentryczny',
+    })
+  );
+  const refetchEn = watchRefetches('char-1', 'en');
+  const refetchPl = watchRefetches('char-1', 'pl', () => ({
+    id: 'char-1',
+    updatedAt: '2026-10-16T09:00:01.000Z',
+    silver: 5,
+    trait1: 'egocentryczny',
+  }));
+  const server = fakeServer();
+  const sheet = openSheet(queryClient, { id: 'char-1', locale: 'en' });
+
+  act(() => sheet.editor.updateField('silver', 5));
+  let leaveDecision: boolean | undefined;
+  let leavePromise!: Promise<boolean>;
+  await perform(() => {
+    leavePromise = sheet.editor.flushBeforeLeaving().then((allowed) => {
+      leaveDecision = allowed;
+      return allowed;
+    });
+  });
+  expect(server.requests).toHaveLength(1);
+  expect(server.requests[0]).toMatchObject({ locale: 'en', body: { silver: 5 } });
+
+  // Switch language while the English PATCH is still in flight.
+  sheet.switchTo({ locale: 'pl' });
+  expect(sheet.editor.isSaving).toBe(true);
+  expect(sheet.editor.hasPendingEdits).toBe(true);
+  expect(sheet.visible()?.silver).toBe(5);
+  expect(leaveDecision).toBeUndefined();
+
+  await server.saves({
+    id: 'char-1',
+    updatedAt: '2026-10-16T09:00:01.000Z',
+    silver: 5,
+    trait1: 'egocentric',
+  });
+  await wait(0);
+
+  await expect(leavePromise).resolves.toBe(true);
+  expect(sheet.editor.isSaving).toBe(false);
+  expect(sheet.editor.hasPendingEdits).toBe(false);
+  expect(refetchEn).not.toHaveBeenCalled();
+  expect(refetchPl).toHaveBeenCalledTimes(1);
+  expect(isStale(characterDetailKey('char-1', 'en'))).toBe(false);
+  expect(cached('char-1', 'en')).toMatchObject({ silver: 5, trait1: 'egocentric' });
+  expect(cached('char-1', 'pl')).toMatchObject({ silver: 5, trait1: 'egocentryczny' });
+  expect(sheet.visible()).toMatchObject({ silver: 5, trait1: 'egocentryczny' });
+
+  // Follow-up edit saves under the new locale and keeps Polish fields intact.
+  act(() => sheet.editor.updateField('silver', 6));
+  await wait(SAVE_DELAY);
+  expect(server.requests).toHaveLength(2);
+  expect(server.requests[1]).toMatchObject({ locale: 'pl', body: { silver: 6 } });
+  expect(sheet.visible()).toMatchObject({ silver: 6, trait1: 'egocentryczny' });
 });
 
 test('surfaces rate limits without a retry action and keeps the edit queued', async () => {

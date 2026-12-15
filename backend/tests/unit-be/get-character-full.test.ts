@@ -810,3 +810,69 @@ test('a stored weapon modifier without a statistic hydrates with an empty one', 
     originName: 'Club',
   });
 });
+
+test('keyless armor skips stored modifiers, but a keyless weapon uses them', async () => {
+  const next = baseFixture();
+  const modifiers = [{ value: 1, source: 'Smithwork', statistic: 'strength' }];
+  next.characters[0] = {
+    ...next.characters[0],
+    equippedArmor: { name: 'Plate', modifiers },
+    equippedWeapons: [{ name: 'Club', modifiers }],
+  };
+  resetFixture(next);
+
+  const result = await getCharacterFull('character-1', 'en');
+
+  assert.ok(result);
+  assert.deepEqual(result.computedModifiers.filter((m) => m.source === 'Smithwork'), [
+    { ...modifiers[0], origin: 'weapon', originKey: 'custom.weapon', originName: 'Club' },
+  ]);
+});
+
+test('catalog modifiers win over stored modifiers and suppressed pets contribute no buff', async () => {
+  const next = baseFixture();
+  const modifiers = [{ value: 5, source: 'Stored bonus', statistic: 'strength' }];
+  next.characters[0] = {
+    ...next.characters[0],
+    equippedArmor: { key: 'armor.mail', modifiers },
+    equippedWeapons: [{ key: 'weapons.shortbow', modifiers }],
+    equipment: [{ key: 'pets.hawk', suppressPetBuff: true }],
+  };
+  resetFixture(next);
+
+  const result = await getCharacterFull('character-1', 'en');
+
+  assert.ok(result);
+  assert.deepEqual(result.computedModifiers.map((m) => m.source), [
+    'Heavy mail',
+    'Sighted bow',
+    'Fixed Ability',
+  ]);
+});
+
+test('GM-authored modifier labels survive a matching Book source translation', async () => {
+  const next = baseFixture();
+  const abilityKey = 'cc.1.ability.1';
+  next.characters[0] = {
+    ...next.characters[0],
+    abilities: [{ key: 'abilities.fixed' }, { key: abilityKey }],
+  };
+  next.classAbilityModifiers.push({
+    ...next.classAbilityModifiers[0],
+    abilityKey,
+    source: 'Fallback label',
+  });
+  next.translations.push(
+    { locale: 'en', key: abilityKey, value: 'Heavy mail' },
+    { locale: 'en', key: 'modifier.source.heavy_mail', value: 'Book translation' },
+  );
+  resetFixture(next);
+
+  const result = await getCharacterFull('character-1', 'en');
+
+  assert.ok(result);
+  assert.equal(result.computedModifiers.find((m) => m.origin === 'armor')?.source, 'Book translation');
+  const authored = result.computedModifiers.find((m) => m.originKey === `class_ability.${abilityKey}`);
+  assert.equal(authored?.source, 'Heavy mail');
+  assert.equal(authored?.originName, 'Heavy mail');
+});

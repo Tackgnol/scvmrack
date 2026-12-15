@@ -72,7 +72,7 @@ mock.module('../../src/repositories/catalog-repository.js', {
   namedExports: { catalogRepository: catalogRepositoryMock },
 });
 
-const { clearItemSearchCache, searchItems } = await import('../../src/lib/item-search-service.js');
+const { clearItemSearchCache, searchItems } = await import('../../src/services/item-search-service.js');
 
 test('searchItems loads catalog documents and reuses the cached index', async () => {
   clearItemSearchCache();

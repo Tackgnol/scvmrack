@@ -1,4 +1,4 @@
-import { obrBindingsDb } from '../lib/obr-bindings-db.js';
+import { obrBindingsRepository } from '../repositories/obr-bindings-repository.js';
 import { characterRepository } from '../repositories/character-repository.js';
 import { isValidUUID } from '../utils.js';
 import { ownsCharacter, type AppSession } from './session.js';
@@ -14,7 +14,7 @@ export async function filterVisibleCharacterIdsInObrRoom(
   }
 
   const [bound, partyMembers] = await Promise.all([
-    obrBindingsDb.filterCharacterIdsInRoom(uniqueIds, roomId),
+    obrBindingsRepository.filterCharacterIdsInRoom(uniqueIds, roomId),
     characterRepository.filterCharacterIdsInRoomParty(uniqueIds, roomId),
   ]);
 

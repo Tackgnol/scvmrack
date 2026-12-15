@@ -20,6 +20,15 @@ export type CharacterMembershipRow = {
   partyId: string | null;
 };
 
+/** Use the API's millisecond precision for SQL-era rows, and always advance the version. */
+export function characterVersionGuard(expectedUpdatedAt: Date) {
+  const nextMillisecond = new Date(expectedUpdatedAt.getTime() + 1);
+  return {
+    condition: { gte: expectedUpdatedAt, lt: nextMillisecond },
+    next: new Date(Math.max(Date.now(), nextMillisecond.getTime())),
+  };
+}
+
 /** Character writes bound to one transaction, so a service can combine them atomically. */
 export function characterTxOps(tx: Prisma.TransactionClient) {
   return {

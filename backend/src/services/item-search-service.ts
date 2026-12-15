@@ -6,7 +6,7 @@ import {
   type ItemSearchCatalogRow,
   type ItemSearchDocument,
   type ItemSearchResult,
-} from './item-search.js';
+} from '../lib/item-search.js';
 
 const SEARCH_INDEX_TTL_MS = 5 * 60 * 1000;
 

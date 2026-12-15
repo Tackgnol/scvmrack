@@ -41,7 +41,7 @@ mock.module('../../src/repositories/equipment-repository.js', {
   },
 });
 
-mock.module('../../src/lib/item-search-service.js', {
+mock.module('../../src/services/item-search-service.js', {
   namedExports: {
     searchItems: async (q: string, _locale: unknown, limit: number) => {
       state.searchCalls.push({ q, limit });

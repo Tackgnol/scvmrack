@@ -103,6 +103,78 @@ export function versionColumns(draft: ClassDraft) {
   };
 }
 
+type VersionKeys = ReturnType<typeof keysFor>;
+
+function abilityTableRowKey(abilityKey: string, rollIndex: number): string {
+  return `${abilityKey}.table.${rollIndex + 1}`;
+}
+
+function versionTranslationEntries(
+  draft: ClassDraft,
+  keys: VersionKeys,
+  hasNote: boolean,
+  originKeys: string[],
+  abilityKeys: string[],
+  itemKeys: string[]
+): Array<[string, Localized]> {
+  const entries: Array<[string, Localized]> = [
+    [keys.name, draft.name],
+    [keys.description, draft.description],
+  ];
+  if (hasNote) {
+    entries.push([keys.note, draft.gettingBetterNote]);
+  }
+  for (let i = 0; i < draft.origins.length; i += 1) {
+    entries.push([originKeys[i], draft.origins[i]]);
+  }
+  for (let i = 0; i < draft.abilities.length; i += 1) {
+    const ability = draft.abilities[i];
+    const abilityKey = abilityKeys[i];
+    entries.push([abilityKey, ability.name]);
+    entries.push([`${abilityKey}.description`, ability.text]);
+    if (ability.table) {
+      for (let roll = 0; roll < ability.table.rows.length; roll += 1) {
+        entries.push([abilityTableRowKey(abilityKey, roll), ability.table.rows[roll].text]);
+      }
+    }
+  }
+  for (let i = 0; i < draft.items.length; i += 1) {
+    const item = draft.items[i];
+    const itemKey = itemKeys[i];
+    entries.push([itemKey, item.name]);
+    entries.push([`${itemKey}.description`, item.description]);
+  }
+  return entries;
+}
+
+function plannedAbilityRows(
+  draft: ClassDraft,
+  abilityKeys: string[],
+  savedKeyOf: (ref: string | null) => string | null,
+  firstLanguage: SupportedLocale
+) {
+  return draft.abilities.map((ability, i) => ({
+    key: abilityKeys[i],
+    isRandom: ability.random,
+    position: i + 1,
+    tableDie: ability.table?.die ?? null,
+    grantItemKey: savedKeyOf(ability.grantItem),
+    grantPetKey: savedKeyOf(ability.grantPet),
+    tableRows:
+      ability.table?.rows.map((row, roll) => ({
+        roll: roll + 1,
+        textKey: abilityTableRowKey(abilityKeys[i], roll),
+        itemKey: savedKeyOf(row.itemRef),
+      })) ?? [],
+    modifiers: ability.modifiers.map((modifier) => ({
+      statistic: modifier.statistic,
+      value: modifier.value,
+      exclude: modifier.exclude,
+      source: ability.name[firstLanguage].trim(),
+    })),
+  }));
+}
+
 /**
  * Plans the rows a save of `draft` writes over version `id`, given the keys the version already
  * gave out. Origins, abilities and items keep the key they were saved with, so characters that
@@ -123,23 +195,8 @@ export function planVersionWrite(
   const originKeys = stableKeys(`${customClassKeyRoot(id)}.origin.`, inUse, draft.origins.map((o) => o.key), keys.origin);
   const abilityKeys = stableKeys(`${customClassKeyRoot(id)}.ability.`, inUse, draft.abilities.map((a) => a.key), keys.ability);
   const hasNote = draft.languages.some((l) => draft.gettingBetterNote[l].trim());
-  const entries: Array<[string, Localized]> = [
-    [keys.name, draft.name],
-    [keys.description, draft.description],
-    ...(hasNote ? [[keys.note, draft.gettingBetterNote] as [string, Localized]] : []),
-    ...draft.origins.map((origin, i): [string, Localized] => [originKeys[i], origin]),
-    ...draft.abilities.flatMap((ability, i): Array<[string, Localized]> => [
-      [abilityKeys[i], ability.name],
-      [`${abilityKeys[i]}.description`, ability.text],
-      ...(ability.table
-        ? ability.table.rows.map((row, roll): [string, Localized] => [`${abilityKeys[i]}.table.${roll + 1}`, row.text])
-        : []),
-    ]),
-    ...draft.items.flatMap((item, i): Array<[string, Localized]> => [
-      [itemKeys[i], item.name],
-      [`${itemKeys[i]}.description`, item.description],
-    ]),
-  ];
+  const entries = versionTranslationEntries(draft, keys, hasNote, originKeys, abilityKeys, itemKeys);
+
   return {
     replaced: {
       textKeys: entries.map(([key]) => key).concat(keys.note),
@@ -157,26 +214,7 @@ export function planVersionWrite(
       source: item.name[firstLanguage].trim(),
       position: i + 1,
     })),
-    abilities: draft.abilities.map((ability, i) => ({
-      key: abilityKeys[i],
-      isRandom: ability.random,
-      position: i + 1,
-      tableDie: ability.table?.die ?? null,
-      grantItemKey: savedKeyOf(ability.grantItem),
-      grantPetKey: savedKeyOf(ability.grantPet),
-      tableRows:
-        ability.table?.rows.map((row, roll) => ({
-          roll: roll + 1,
-          textKey: `${abilityKeys[i]}.table.${roll + 1}`,
-          itemKey: savedKeyOf(row.itemRef),
-        })) ?? [],
-      modifiers: ability.modifiers.map((modifier) => ({
-        statistic: modifier.statistic,
-        value: modifier.value,
-        exclude: modifier.exclude,
-        source: ability.name[firstLanguage].trim(),
-      })),
-    })),
+    abilities: plannedAbilityRows(draft, abilityKeys, savedKeyOf, firstLanguage),
     columns: {
       nameKey: keys.name,
       descriptionKey: keys.description,

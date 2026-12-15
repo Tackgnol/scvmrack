@@ -371,6 +371,13 @@
     "confirm": "Stwórz tego nędznika",
     "confirming": "Tworzenie...",
     "entry": "Stwórz scvma",
+    "errors": {
+      "classUnavailable": "Ta klasa nie jest już tutaj dostępna. Wybierz ponownie spośród dostępnych klas.",
+      "roll": "Nie udało się wylosować szkicu",
+      "reroll": "Nie udało się przerzucić",
+      "chooseStats": "Nie udało się wybrać rzutów cech",
+      "confirm": "Nie udało się stworzyć postaci"
+    },
     "forgedBody": "Twój nędznik jest wykuty i zapisany.",
     "forgedDismiss": "Zamknij",
     "forgedTitle": "{{name}} dołącza do katowni",
