@@ -46,6 +46,9 @@ import {
 
 export type { ImprovementRerollSection } from './character-improvement-preview.js';
 
+const stalePreview = () =>
+  conflict('STALE_IMPROVEMENT_PREVIEW', 'The character changed after this preview was rolled');
+
 function mapRuleError(error: unknown) {
   if (error instanceof GettingBetterRuleError) {
     return badRequest('INVALID_IMPROVEMENT_DRAFT', error.message);
@@ -251,12 +254,7 @@ export function createCharacterImprovementService(
           catalog
         );
         if (!sameSnapshot(owned.row, normalizedDraft.snapshot)) {
-          return fail(
-            conflict(
-              'STALE_IMPROVEMENT_PREVIEW',
-              'The character changed after this preview was rolled'
-            )
-          );
+          return fail(stalePreview());
         }
 
         const applied = buildAppliedImprovement(
@@ -278,10 +276,14 @@ export function createCharacterImprovementService(
         const result = await characterImprovementRepository.applyInTransaction({
           characterId: input.id,
           improvementId: input.improvementId,
+          expectedUpdatedAt: owned.row.updatedAt,
           characterData: data,
           applied: applied as unknown as Prisma.InputJsonValue,
         });
-        if (!result.applied) {
+        if (result === 'stale') {
+          return fail(stalePreview());
+        }
+        if (result === 'missing') {
           return fail(
             notFound('IMPROVEMENT_NOT_FOUND', 'Improvement preview not found')
           );

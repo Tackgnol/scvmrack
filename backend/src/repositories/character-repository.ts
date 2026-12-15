@@ -4,6 +4,7 @@ import type { CharacterData } from '../lib/generate-character.js';
 import {
   CHARACTER_MEMBERSHIP_SELECT,
   characterTxOps,
+  characterVersionGuard,
   type CharacterMembershipRow,
   type CharacterTxOps,
 } from './character-tx.js';
@@ -214,14 +215,10 @@ export const characterRepository = {
           await tx.character.update({ where: { id }, data });
           return;
         }
-        const nextMillisecond = new Date(expectedUpdatedAt.getTime() + 1);
+        const version = characterVersionGuard(expectedUpdatedAt);
         await tx.character.update({
-          // SQL-era timestamps have microseconds; API dates serialize milliseconds.
-          where: { id, updatedAt: { gte: expectedUpdatedAt, lt: nextMillisecond } },
-          data: {
-            ...data,
-            updatedAt: new Date(Math.max(Date.now(), nextMillisecond.getTime())),
-          },
+          where: { id, updatedAt: version.condition },
+          data: { ...data, updatedAt: version.next },
         });
       });
       return 'saved';

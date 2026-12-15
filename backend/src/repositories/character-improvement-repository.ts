@@ -3,6 +3,7 @@ import prisma from '../lib/prisma.js';
 import type { AbilityGrants } from '../lib/class-grants.js';
 import type { AbilityOrder } from '../lib/ability-order.js';
 import type { GettingBetterRule } from '../lib/getting-better-types.js';
+import { characterVersionGuard } from './character-tx.js';
 
 export type ImprovementCharacterRow = {
   id: string;
@@ -57,6 +58,7 @@ export type ScrollCatalogRow = {
 export type ApplyImprovementInput = {
   characterId: string;
   improvementId: string;
+  expectedUpdatedAt: Date;
   characterData: Prisma.CharacterUpdateInput;
   applied: Prisma.InputJsonValue;
 };
@@ -178,35 +180,39 @@ export const characterImprovementRepository = {
     return { ...latest, abilities };
   },
 
-  async applyInTransaction(input: ApplyImprovementInput): Promise<
-    | { applied: true; partyId: string | null }
-    | { applied: false }
-  > {
-    return prisma.$transaction(async (tx) => {
-      const now = new Date();
-      const improvement = await tx.characterImprovement.updateMany({
-        where: {
-          id: input.improvementId,
-          characterId: input.characterId,
-          appliedAt: null,
-        },
-        data: {
-          applied: input.applied,
-          appliedAt: now,
-        },
-      });
+  async applyInTransaction(input: ApplyImprovementInput): Promise<'applied' | 'missing' | 'stale'> {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const improvement = await tx.characterImprovement.updateMany({
+          where: {
+            id: input.improvementId,
+            characterId: input.characterId,
+            appliedAt: null,
+          },
+          data: {
+            applied: input.applied,
+            appliedAt: new Date(),
+          },
+        });
 
-      if (improvement.count === 0) {
-        return { applied: false };
+        if (improvement.count === 0) {
+          return 'missing' as const;
+        }
+
+        // A failed version check throws, rolling back the improvement claim too.
+        const version = characterVersionGuard(input.expectedUpdatedAt);
+        await tx.character.update({
+          where: { id: input.characterId, updatedAt: version.condition },
+          data: { ...input.characterData, updatedAt: version.next },
+          select: { id: true },
+        });
+        return 'applied' as const;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        return 'stale';
       }
-
-      const character = await tx.character.update({
-        where: { id: input.characterId },
-        data: input.characterData,
-        select: { partyId: true },
-      });
-
-      return { applied: true, partyId: character.partyId };
-    });
+      throw error;
+    }
   },
 };

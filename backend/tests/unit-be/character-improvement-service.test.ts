@@ -68,6 +68,7 @@ let createCalls = 0;
 let applyCalls: Array<{
   characterId: string;
   improvementId: string;
+  expectedUpdatedAt: Date;
   characterData: Prisma.CharacterUpdateInput;
   applied: Prisma.InputJsonValue;
 }> = [];
@@ -201,19 +202,20 @@ mock.module('../../src/repositories/character-improvement-repository.js', {
       applyInTransaction: async (input: {
         characterId: string;
         improvementId: string;
+        expectedUpdatedAt: Date;
         characterData: Prisma.CharacterUpdateInput;
         applied: Prisma.InputJsonValue;
       }) => {
         applyCalls.push(input);
         if (!activeImprovement || activeImprovement.appliedAt !== null) {
-          return { applied: false };
+          return 'missing';
         }
         activeImprovement = {
           ...activeImprovement,
           applied: input.applied,
           appliedAt: new Date('2026-07-07T10:03:00.000Z'),
         };
-        return { applied: true, partyId: characterRow?.partyId ?? null };
+        return 'applied';
       },
     },
   },
@@ -413,6 +415,7 @@ test('apply recomputes table-submitted derived ability values', async () => {
   assert.equal(result.ok, true);
   assert.equal(applyCalls.length, 1);
   assert.equal(applyCalls[0].characterData.strength, 7);
+  assert.equal(applyCalls[0].expectedUpdatedAt, characterRow?.updatedAt);
   assert.equal(getFullCalls[0].locale, 'pl');
 });
 

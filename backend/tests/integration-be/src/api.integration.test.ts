@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { Client } from 'pg';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const baseUrl = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
 
@@ -838,6 +839,99 @@ test('POST /api/characters/:id/improvements/:improvementId/apply applies a full 
   assert.equal(nextPreview.rolledDraft.snapshot.silver, expected.silver);
   for (const stat of abilityStats) {
     assert.equal(nextPreview.rolledDraft.snapshot.abilities[stat], expected.abilities[stat]);
+  }
+});
+
+test('a concurrent inventory save makes Getting Better roll back without losing the edit', async () => {
+  const jar = await bootstrapAnonymousSession();
+  const id = await createCharacterWithBody(jar, { classId: 1 });
+  const path = `/api/characters/${id}`;
+  const previewResponse = await request(`${path}/improvements/preview`, {
+    method: 'POST',
+    headers: { 'x-csrf-token': await fetchCsrfToken(jar) },
+    jar,
+  });
+  await expectStatus(previewResponse, 200);
+  const preview = (await previewResponse.json()) as ImprovementPreview;
+  const { draft } = buildTableEditedImprovement(preview);
+  draft.debris = {
+    kind: 'uncleanScroll',
+    roll: tableRoll(5),
+    scroll: tableRoll(1),
+    itemKey: 'scroll.unclean.1',
+  };
+  const headers = { 'x-csrf-token': await fetchCsrfToken(jar) };
+
+  const database = new Client({ connectionString: process.env.DATABASE_URL });
+  await database.connect();
+  try {
+    await database.query('BEGIN');
+    await database.query('SELECT id FROM character_improvements WHERE id = $1 FOR UPDATE', [
+      preview.id,
+    ]);
+
+    const apply = request(`${path}/improvements/${preview.id}/apply`, {
+      method: 'POST',
+      headers,
+      jar,
+      json: { draft },
+    });
+    const saveWhileApplyWaits = async () => {
+      try {
+        // The apply has read its snapshot once it blocks trying to claim this row.
+        const deadline = Date.now() + 4_000;
+        while (true) {
+          const { rows } = await database.query<{ blocked: boolean }>(`
+            SELECT EXISTS (
+              SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))
+            ) AS blocked
+          `);
+          if (rows[0].blocked) {
+            break;
+          }
+          assert.ok(Date.now() < deadline, 'apply did not reach the locked improvement row');
+          await delay(20);
+        }
+
+        const response = await request(path, {
+          method: 'PATCH',
+          headers,
+          jar,
+          json: {
+            expectedUpdatedAt: preview.rolledDraft.snapshot.characterUpdatedAt,
+            equipment: [{ key: 'hammer' }],
+          },
+        });
+        await expectStatus(response, 200);
+      } finally {
+        await database.query('ROLLBACK');
+      }
+    };
+    const [applyResult, saveResult] = await Promise.allSettled([apply, saveWhileApplyWaits()]);
+    if (saveResult.status === 'rejected') {
+      throw saveResult.reason;
+    }
+    if (applyResult.status === 'rejected') {
+      throw applyResult.reason;
+    }
+    await expectApiError(
+      applyResult.value,
+      409,
+      'STALE_IMPROVEMENT_PREVIEW',
+      'The character changed after this preview was rolled'
+    );
+
+    const savedResponse = await request(path, { jar });
+    await expectStatus(savedResponse, 200);
+    const saved = (await savedResponse.json()) as { equipment: Array<{ key: string }> };
+    assert.deepEqual(saved.equipment.map(({ key }) => key), ['hammer']);
+    const { rows } = await database.query(
+      'SELECT applied, applied_at FROM character_improvements WHERE id = $1',
+      [preview.id]
+    );
+    assert.deepEqual(rows, [{ applied: null, applied_at: null }]);
+  } finally {
+    await database.end();
   }
 });
 
