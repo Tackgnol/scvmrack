@@ -89,7 +89,7 @@ React Doctor baseline: see STD-009 under **Known deviations** below.
 
 Trace an operation through the [HTTP index](docs/agents/operation-index.md) and [data flows](docs/agents/operation-flows.md) before changing its owner or cache behavior.
 
-See [proposed ADR 0002](docs/adr/0002-operation-ownership.md) for the import rules, target flows and review checklist.
+Follow **Page → Component → Feature hook** for UI feature access. Pages pass route inputs and navigation callbacks. Components use public hooks for the state and commands they need. Providers may stay above the router. See [proposed ADR 0002](docs/adr/0002-operation-ownership.md) for the review checklist and [sole exception register](docs/adr/0002-operation-ownership.md#exception-register).
 
 ### Backend Structure
 
