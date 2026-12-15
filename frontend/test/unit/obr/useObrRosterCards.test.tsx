@@ -14,6 +14,8 @@ import {
 } from "@/api/roomParticipation";
 import { finishSceneCleanup } from "@/obr/sceneCleanup";
 import { bindRoomSelectedTokens } from "@/obr/roomTokenMetadata";
+import { obrKeys } from "@/api/obrKeys";
+import { usePartyStream } from "@/hooks/usePartyStream";
 
 vi.mock("@/obr/useObrRoomId", () => ({ useObrRoomId: () => "room" }));
 vi.mock("@/hooks/usePartyStream", () => ({ usePartyStream: vi.fn() }));
@@ -205,4 +207,46 @@ it("fails the refresh when the cards request fails instead of reporting success 
   const unsubscribe = observer.subscribe(() => undefined);
   await expect(core.onRefresh?.()).rejects.toThrow("cards unavailable");
   unsubscribe();
+});
+
+it("invalidates OBR room participations when the party stream reports a roster change (RPG-403)", async () => {
+  const { client } = roster();
+  const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+  const streamCalls = vi.mocked(usePartyStream).mock.calls;
+  const lastCall = streamCalls[streamCalls.length - 1];
+  const options = lastCall?.[1];
+  expect(options?.onRosterChanged).toBeTypeOf("function");
+
+  options?.onRosterChanged?.();
+
+  expect(invalidateSpy).toHaveBeenCalledWith({
+    queryKey: obrKeys.participations(),
+  });
+});
+
+it("refetches room participation on reopen under the 5-minute staleTime default even when cached canManage is false (RPG-403)", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 5 * 60 * 1000 } },
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+
+  vi.mocked(fetchRoomParticipation)
+    .mockResolvedValueOnce({ ...empty, partyId: "party-1", canManage: false })
+    .mockResolvedValueOnce({
+      ...empty,
+      partyId: "party-1",
+      canManage: true,
+      memberIds: ["scvm-2"],
+    });
+
+  const firstMount = renderHook(() => useObrRosterCards(), { wrapper });
+  await waitFor(() => expect(fetchRoomParticipation).toHaveBeenCalledTimes(1));
+  expect(firstMount.result.current.canManage).toBe(false);
+  firstMount.unmount();
+
+  const reopened = renderHook(() => useObrRosterCards(), { wrapper });
+  await waitFor(() => expect(fetchRoomParticipation).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(reopened.result.current.canManage).toBe(true));
 });
