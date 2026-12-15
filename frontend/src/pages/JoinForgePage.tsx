@@ -7,7 +7,7 @@ import { getUserFacingApiErrorMessage } from '@/utils/errorUtils';
 import { getJoinToken } from '@/utils/joinToken';
 import { partyColors, partyFonts } from '@/theme/partyTokens';
 import { Alert, Box, Button, CircularProgress, styled } from '@mui/material';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
 const subscribeToHistory = (onStoreChange: () => void): (() => void) =>
@@ -57,6 +57,12 @@ export function JoinForgePage() {
     getPathnameSnapshot,
   );
   const token = getJoinToken(pathname);
+  const scope = useMemo(() => {
+    if (!token) {
+      return null;
+    }
+    return { kind: 'party-invite' as const, inviteToken: token };
+  }, [token]);
 
   const [sessionReady, setSessionReady] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
@@ -90,7 +96,7 @@ export function JoinForgePage() {
     );
   };
 
-  if (!token) {
+  if (scope === null) {
     return (
       <Alert severity="error" sx={{ my: 2 }}>
         {t('party.invalidInvite', 'This invite link is no longer valid.')}
@@ -112,13 +118,13 @@ export function JoinForgePage() {
       {sessionError && (
         <Center>
           <Alert severity="error">{sessionError}</Alert>
-          <RetryButton onClick={() => appHistory.push(`/join/${token}`)}>
+          <RetryButton onClick={() => appHistory.push(`/join/${scope.inviteToken}`)}>
             {t('actions.back', 'Back')}
           </RetryButton>
         </Center>
       )}
 
-      {sessionReady && <ForgeFlow onCreated={handleCreated} inviteToken={token} />}
+      {sessionReady && <ForgeFlow onCreated={handleCreated} scope={scope} />}
     </>
   );
 }

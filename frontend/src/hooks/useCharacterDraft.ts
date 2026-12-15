@@ -9,6 +9,7 @@ import {
   type DraftResponse,
   type DraftSection,
 } from '@/api/draft';
+import { creationScopeId, STANDALONE_CREATION_SCOPE, type CreationScope } from '@/api/creationScope';
 import type { CharacterResponse } from '@/hooks/models';
 import { getApiErrorCode, getUserFacingApiErrorMessage } from '@/utils/errorUtils';
 import { ensureAnonymousSession, type AuthSession } from '@/auth';
@@ -31,12 +32,7 @@ export type StartChoice = {
 
 type Options = {
   onCreated?: (character: CharacterResponse) => void | Promise<void>;
-  /** A party invite: rolls come from its Party Class Pool and confirming joins the party. */
-  inviteToken?: string;
-  /** An Owlbear room rolls from its attached party pool and joins it on confirm. */
-  obrRoomId?: string;
-  /** The Owlbear player receiving the completed scvm binding. */
-  obrPlayerId?: string;
+  scope?: CreationScope;
 };
 
 const UNAVAILABLE_CLASS_CODES = new Set(['CLASS_NOT_AVAILABLE', 'CLASSLESS_NOT_AVAILABLE']);
@@ -86,9 +82,9 @@ export function useCharacterDraft(locale: string, options: Options = {}) {
   const abortRef = useRef<AbortController | null>(null);
   const onCreatedRef = useRef(options.onCreated);
   onCreatedRef.current = options.onCreated;
-  const { inviteToken, obrRoomId, obrPlayerId } = options;
+  const { scope = STANDALONE_CREATION_SCOPE } = options;
   // A scoped forge keeps its own saved draft so a solo draft never leaks into it.
-  const scopeKey = inviteToken ?? obrRoomId;
+  const scopeKey = creationScopeId(scope);
   const storageKey = scopeKey ? `${DRAFT_STORAGE_KEY}:${scopeKey}` : DRAFT_STORAGE_KEY;
 
   // A class switched off, archived or taken down mid-forge: back to the class
@@ -152,9 +148,7 @@ export function useCharacterDraft(locale: string, options: Options = {}) {
           seeds ? { ...choice, seeds } : choice,
           locale,
           controller.signal,
-          inviteToken,
-          obrRoomId,
-          obrPlayerId,
+          scope,
         );
         applyResponse(response);
       } catch (e) {
@@ -169,7 +163,7 @@ export function useCharacterDraft(locale: string, options: Options = {}) {
         setIsStarting(false);
       }
     },
-    [locale, inviteToken, obrRoomId, obrPlayerId, applyResponse, clearStored, queryClient, privacyAcknowledged],
+    [locale, scope, applyResponse, clearStored, queryClient, privacyAcknowledged],
   );
 
   const reroll = useCallback(
@@ -198,9 +192,7 @@ export function useCharacterDraft(locale: string, options: Options = {}) {
           section,
           locale,
           controller.signal,
-          inviteToken,
-          obrRoomId,
-          obrPlayerId,
+          scope,
         );
         applyResponse(response);
       } catch (e) {
@@ -217,7 +209,7 @@ export function useCharacterDraft(locale: string, options: Options = {}) {
         setRollingSection(null);
       }
     },
-    [draft, locale, inviteToken, obrRoomId, obrPlayerId, applyResponse, backToClassGate],
+    [draft, locale, scope, applyResponse, backToClassGate],
   );
 
   const setName = useCallback((rawName: string) => {
@@ -258,7 +250,7 @@ export function useCharacterDraft(locale: string, options: Options = {}) {
       abortRef.current = controller;
 
       try {
-        const response = await createDraft(nextDraft, locale, controller.signal, inviteToken, obrRoomId, obrPlayerId);
+        const response = await createDraft(nextDraft, locale, controller.signal, scope);
         applyResponse(response);
       } catch (e) {
         if (e instanceof DOMException && e.name === 'AbortError') {
@@ -270,7 +262,7 @@ export function useCharacterDraft(locale: string, options: Options = {}) {
         setIsChoosingStats(false);
       }
     },
-    [draft, locale, inviteToken, obrRoomId, obrPlayerId, applyResponse],
+    [draft, locale, scope, applyResponse],
   );
 
   const confirm = useCallback(async (replace = false) => {
@@ -285,7 +277,7 @@ export function useCharacterDraft(locale: string, options: Options = {}) {
     abortRef.current = controller;
 
     try {
-      const character = await confirmDraft(draft, locale, controller.signal, replace, inviteToken, obrRoomId, obrPlayerId);
+      const character = await confirmDraft(draft, locale, controller.signal, replace, scope);
       clearStored();
       if (character.id) {
         if (character.partyId) {
@@ -310,7 +302,7 @@ export function useCharacterDraft(locale: string, options: Options = {}) {
       busyRef.current = false;
       setIsConfirming(false);
     }
-  }, [draft, locale, inviteToken, obrRoomId, obrPlayerId, clearStored, backToClassGate, queryClient]);
+  }, [draft, locale, scope, clearStored, backToClassGate, queryClient]);
 
   const restart = useCallback(() => {
     abortRef.current?.abort();

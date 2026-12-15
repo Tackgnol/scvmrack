@@ -35,12 +35,12 @@ describe('ClassGate', () => {
   it("lists the classes of a party's pool when given its invite", async () => {
     render(
       <BrowserTestProvider>
-        <ClassGate onPick={onPick} busy={false} inviteToken="tok-1" />
+        <ClassGate onPick={onPick} busy={false} scope={{ kind: 'party-invite', inviteToken: 'tok-1' }} />
       </BrowserTestProvider>
     );
 
     await expect.element(page.getByText('Esoteric Hermit')).toBeVisible();
-    expect(fetchClasses).toHaveBeenCalledWith('en', expect.anything(), 'tok-1', undefined);
+    expect(fetchClasses).toHaveBeenCalledWith('en', expect.anything(), { kind: 'party-invite', inviteToken: 'tok-1' });
   });
 
   it('renders a card per class plus Classless and Random', async () => {
@@ -61,7 +61,7 @@ describe('ClassGate', () => {
     vi.mocked(fetchClasses).mockResolvedValue({ ...classes, classlessEnabled: false });
     render(
       <BrowserTestProvider>
-        <ClassGate onPick={onPick} busy={false} inviteToken="tok-1" />
+        <ClassGate onPick={onPick} busy={false} scope={{ kind: 'party-invite', inviteToken: 'tok-1' }} />
       </BrowserTestProvider>
     );
 
