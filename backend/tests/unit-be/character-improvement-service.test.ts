@@ -275,9 +275,9 @@ mock.module('../../src/repositories/character-repository.js', {
   } },
 });
 
-mock.module('../../src/lib/obr-bindings-db.js', {
+mock.module('../../src/repositories/obr-bindings-repository.js', {
   namedExports: {
-    obrBindingsDb: {
+    obrBindingsRepository: {
       getPlayerBinding: async (roomId: string, playerId: string) => {
         obrBindingLookups.push({ roomId, playerId });
         return obrPlayerBinding;

@@ -1,5 +1,5 @@
 import type { IncomingHttpHeaders } from 'node:http';
-import { obrBindingsDb } from './obr-bindings-db.js';
+import { obrBindingsRepository } from '../repositories/obr-bindings-repository.js';
 
 const MAX_OBR_HEADER_LENGTH = 256;
 
@@ -33,7 +33,7 @@ export async function hasObrPlayerCharacterAccess(
     return false;
   }
 
-  const binding = await obrBindingsDb.getPlayerBinding(
+  const binding = await obrBindingsRepository.getPlayerBinding(
     context.roomId,
     context.playerId
   );

@@ -1,4 +1,4 @@
-import { searchItems } from '../lib/item-search-service.js';
+import { searchItems } from './item-search-service.js';
 import { isSupportedItemType } from '../lib/item-search.js';
 import { equipmentRepository } from '../repositories/equipment-repository.js';
 import { badRequest, notFound } from '../errors.js';
