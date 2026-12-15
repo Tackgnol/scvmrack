@@ -935,6 +935,194 @@ test('a concurrent inventory save makes Getting Better roll back without losing 
   }
 });
 
+test('Owlbear-authorized Getting Better apply revokes with 403 if the player binding is cleared mid-flight', async () => {
+  const ownerJar = await bootstrapAnonymousSession();
+  const roomId = `it-gb-revoke-${randomUUID()}`;
+  const playerId = 'obr-player-1';
+  const createResponse = await request(
+    `/api/characters/new?obrRoom=${roomId}&obrPlayer=${playerId}`,
+    {
+      method: 'POST',
+      headers: { 'x-csrf-token': await fetchCsrfToken(ownerJar) },
+      jar: ownerJar,
+      json: { classId: 1 },
+    }
+  );
+  await expectStatus(createResponse, 201);
+  const created = (await createResponse.json()) as { id: string; maxHp: number };
+  const path = `/api/characters/${created.id}`;
+
+  const obrJar = await bootstrapAnonymousSession();
+  const obrHeaders = {
+    'x-csrf-token': await fetchCsrfToken(obrJar),
+    'x-obr-room-id': roomId,
+    'x-obr-player-id': playerId,
+  };
+
+  const previewResponse = await request(`${path}/improvements/preview?locale=en`, {
+    method: 'POST',
+    headers: obrHeaders,
+    jar: obrJar,
+  });
+  await expectStatus(previewResponse, 200);
+  const preview = (await previewResponse.json()) as ImprovementPreview;
+
+  const rerollResponse = await request(
+    `${path}/improvements/${preview.id}/reroll/hp?locale=en`,
+    {
+      method: 'POST',
+      headers: obrHeaders,
+      jar: obrJar,
+    }
+  );
+  await expectStatus(rerollResponse, 200);
+  const rerolled = (await rerollResponse.json()) as ImprovementPreview;
+  const { draft } = buildTableEditedImprovement(rerolled);
+
+  const database = new Client({ connectionString: process.env.DATABASE_URL });
+  await database.connect();
+  try {
+    await database.query('BEGIN');
+    // Hold the room advisory lock so apply passes loadOwnedCharacter, then blocks
+    // at the start of applyInTransaction while we clear the player binding.
+    await database.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`room:${roomId}`]);
+
+    const apply = request(`${path}/improvements/${preview.id}/apply?locale=en`, {
+      method: 'POST',
+      headers: obrHeaders,
+      jar: obrJar,
+      json: { draft },
+    });
+    const revokeWhileApplyWaits = async () => {
+      try {
+        const deadline = Date.now() + 4_000;
+        while (true) {
+          const { rows } = await database.query<{ blocked: boolean }>(`
+            SELECT EXISTS (
+              SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))
+            ) AS blocked
+          `);
+          if (rows[0].blocked) {
+            break;
+          }
+          assert.ok(Date.now() < deadline, 'apply did not reach the room advisory lock');
+          await delay(20);
+        }
+
+        await database.query(
+          'DELETE FROM obr_player_character_bindings WHERE obr_room_id = $1 AND obr_player_id = $2',
+          [roomId, playerId]
+        );
+        await database.query('COMMIT');
+      } catch (err) {
+        await database.query('ROLLBACK').catch(() => undefined);
+        throw err;
+      }
+    };
+
+    const [applyResult, revokeResult] = await Promise.allSettled([
+      apply,
+      revokeWhileApplyWaits(),
+    ]);
+    if (revokeResult.status === 'rejected') {
+      throw revokeResult.reason;
+    }
+    if (applyResult.status === 'rejected') {
+      throw applyResult.reason;
+    }
+    await expectApiError(
+      applyResult.value,
+      403,
+      'FORBIDDEN_CHARACTER',
+      "You don't own this scvm"
+    );
+
+    const { rows: impRows } = await database.query(
+      'SELECT applied, applied_at FROM character_improvements WHERE id = $1',
+      [preview.id]
+    );
+    assert.deepEqual(impRows, [{ applied: null, applied_at: null }]);
+    const { rows: charRows } = await database.query<{ max_hp: number }>(
+      'SELECT max_hp FROM characters WHERE id = $1',
+      [created.id]
+    );
+    assert.equal(charRows[0]?.max_hp, created.maxHp);
+  } finally {
+    await database.end();
+  }
+});
+
+test('room-only guest replacement racing Owlbear-authorized Getting Better apply never deadlocks', async () => {
+  const rooms = Array.from({ length: 6 }, () => `it-gb-race-${randomUUID()}`);
+  const outcomes = await Promise.all(
+    rooms.map(async (roomId) => {
+      const ownerJar = await bootstrapAnonymousSession();
+      const playerId = 'racer-player';
+      const ownerCsrf = await fetchCsrfToken(ownerJar);
+      const createdRes = await request(
+        `/api/characters/new?obrRoom=${roomId}&obrPlayer=${playerId}`,
+        {
+          method: 'POST',
+          headers: { 'x-csrf-token': ownerCsrf },
+          jar: ownerJar,
+          json: { classId: 1 },
+        }
+      );
+      await expectStatus(createdRes, 201);
+      const created = (await createdRes.json()) as { id: string };
+
+      const obrJar = await bootstrapAnonymousSession();
+      const obrHeaders = {
+        'x-csrf-token': await fetchCsrfToken(obrJar),
+        'x-obr-room-id': roomId,
+        'x-obr-player-id': playerId,
+      };
+      const previewRes = await request(
+        `/api/characters/${created.id}/improvements/preview?locale=en`,
+        { method: 'POST', headers: obrHeaders, jar: obrJar }
+      );
+      await expectStatus(previewRes, 200);
+      const preview = (await previewRes.json()) as ImprovementPreview;
+      const { draft } = buildTableEditedImprovement(preview);
+
+      const [applyRes, replaceRes] = await Promise.all([
+        request(`/api/characters/${created.id}/improvements/${preview.id}/apply?locale=en`, {
+          method: 'POST',
+          headers: obrHeaders,
+          jar: obrJar,
+          json: { draft },
+        }),
+        request(`/api/characters/new?obrRoom=${roomId}&obrPlayer=${playerId}`, {
+          method: 'POST',
+          headers: { 'x-csrf-token': ownerCsrf },
+          jar: ownerJar,
+          json: { classId: 2, replace: true },
+        }),
+      ]);
+
+      return {
+        roomId,
+        applyStatus: applyRes.status,
+        applyBody: await applyRes.text(),
+        replaceStatus: replaceRes.status,
+        replaceBody: await replaceRes.text(),
+      };
+    })
+  );
+
+  for (const outcome of outcomes) {
+    assert.equal(
+      outcome.replaceStatus,
+      201,
+      `replace ${outcome.roomId}: ${outcome.replaceStatus} ${outcome.replaceBody}`
+    );
+    assert.ok(
+      [200, 403, 404].includes(outcome.applyStatus),
+      `apply ${outcome.roomId}: ${outcome.applyStatus} ${outcome.applyBody}`
+    );
+  }
+});
+
 test('Gutterborn Scum is a Specialist: specialties resolve from translations, then turn into toggles', async () => {
   const jar = await bootstrapAnonymousSession();
   const id = await createCharacterWithBody(jar, { classId: 2 });
