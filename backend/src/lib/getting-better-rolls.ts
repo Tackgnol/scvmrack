@@ -212,6 +212,38 @@ function buildHpImprovement(
   return { check, fromMaxHp, succeeds, increase: normalizedIncrease, toMaxHp };
 }
 
+function clampModifier(value: number): number {
+  return Math.min(6, Math.max(-3, value));
+}
+
+function improvementOutcome(
+  from: number,
+  to: number
+): ImprovementAbilityRoll['outcome'] {
+  if (to > from) {
+    return 'increase';
+  }
+  if (to < from) {
+    return 'decrease';
+  }
+  return 'same';
+}
+
+function nextModifierForRoll(fromModifier: number, roll: RollValue): number {
+  // At low modifiers, a rolled 1 is always bad; anything else improves.
+  if (fromModifier <= 1) {
+    if (roll.total === 1) {
+      return clampModifier(fromModifier - 1);
+    }
+    return clampModifier(fromModifier + 1);
+  }
+  // Higher modifiers: must roll at or above the current modifier to improve.
+  if (roll.total >= fromModifier) {
+    return clampModifier(fromModifier + 1);
+  }
+  return clampModifier(fromModifier - 1);
+}
+
 function buildAbilityImprovement(
   rawScore: number,
   roll: RollValue
@@ -219,14 +251,7 @@ function buildAbilityImprovement(
   assertInteger(rawScore, 'rawScore');
   assertRollValue(roll, '1d6', 1, 6);
   const fromModifier = scoreToModifierExtended(rawScore);
-  const toModifier =
-    fromModifier <= 1
-      ? roll.total === 1
-        ? Math.max(-3, fromModifier - 1)
-        : Math.min(6, fromModifier + 1)
-      : roll.total >= fromModifier
-      ? Math.min(6, fromModifier + 1)
-      : Math.max(-3, fromModifier - 1);
+  const toModifier = nextModifierForRoll(fromModifier, roll);
 
   return {
     roll,
@@ -234,12 +259,7 @@ function buildAbilityImprovement(
     fromModifier,
     toModifier,
     toScore: modifierToCanonicalScore(toModifier),
-    outcome:
-      toModifier > fromModifier
-        ? 'increase'
-        : toModifier < fromModifier
-        ? 'decrease'
-        : 'same',
+    outcome: improvementOutcome(fromModifier, toModifier),
   };
 }
 
