@@ -1,0 +1,250 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { compare, identity } from './check.ts';
+import { scan } from './graph.ts';
+import { inspect, type Finding } from './policy.ts';
+
+const today = '2026-12-15';
+const register = '## Exception register\n\n**Approved deviations: none.**\n\n## Next\n';
+const frontend = 'frontend/src/';
+const backend = 'backend/src/';
+
+function fixture(files: Record<string, string>) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'scvm-architecture-'));
+  const config = (moduleResolution: string) =>
+    JSON.stringify({
+      compilerOptions: { moduleResolution, baseUrl: '.', paths: { '~/*': ['src/*'] } },
+    });
+  try {
+    for (const [file, text] of Object.entries({
+      'frontend/tsconfig.json': config('bundler'),
+      'backend/tsconfig.json': config('nodenext'),
+      'frontend/src/empty.ts': '',
+      'backend/src/empty.ts': '',
+      ...files,
+    })) {
+      const dest = path.join(root, file);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, text);
+    }
+    return inspect(scan(root));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('route inputs, navigation, static UI, narrow public hooks and shared providers pass', () => {
+  const { findings } = fixture({
+    [frontend + 'router/index.ts']: "export const entry = () => import('~/pages/New')",
+    [frontend + 'pages/New.tsx']: [
+      "import {useNavigate, useParams} from '@tanstack/react-router'",
+      "import {useTranslation} from 'react-i18next'",
+      "import type {View} from '~/features/session'",
+      "import {Screen} from '~/components/Screen'",
+      "export function New() {return <Screen id={useParams().id} label={useTranslation().t('title')} done={useNavigate()}/>}",
+    ].join('\n'),
+    [frontend + 'pages/Static.tsx']: 'export default () => <div/>',
+    [frontend + 'features/session/index.ts']: "export {useStatus} from './status'; export type View = string",
+    [frontend + 'features/session/status.ts']:
+      "import {useQuery} from '@tanstack/react-query'; export const useStatus = () => useQuery({})",
+    [frontend + 'components/Screen.tsx']:
+      "import {useStatus} from '~/features/session'; export const Screen = () => <p>{useStatus()}</p>",
+    [frontend + 'CoreProviders.tsx']:
+      "import {QueryClient, QueryClientProvider} from '@tanstack/react-query'; export const wrap = child => <QueryClientProvider client={new QueryClient()}>{child}</QueryClientProvider>",
+    [frontend + 'obr-entry.tsx']:
+      "import {Screen} from '~/components/Screen'; import {wrap} from './CoreProviders'; wrap(<Screen/>)",
+    [backend + 'routes/example.ts']:
+      "import {run} from '../services/example.js'; import {schema} from '../schemas/example.js'; import {parse} from '../http/header.js'",
+    [backend + 'http/header.ts']: 'export const parse = headers => headers.room',
+    [backend + 'schemas/example.ts']:
+      "import {values} from '../lib/values.js'; export type DTO = string; export const schema = {enum:values}",
+    [backend + 'lib/values.ts']: "export const values = ['a','b'] as const",
+    [backend + 'services/example.ts']:
+      "import type {DTO} from '../schemas/example.js'; import {load} from '../repositories/data.js'; export const run = () => load()",
+    [backend + 'repositories/data.ts']: 'export const load = () => 1',
+  });
+  assert.deepEqual(findings, []);
+});
+
+test('named, star, local alias, default, namespace and lazy barrels reach the original hook', () => {
+  const { findings } = fixture({
+    [frontend + 'hooks/auth.ts']: 'export const useAuth = () => true',
+    [frontend + 'bridge.ts']:
+      "import {useAuth as a} from '~/hooks/auth'; export {a as obtain}; export default a",
+    [frontend + 'bridge/index.ts']: "export * from '../bridge'; export {default} from '../bridge'",
+    [frontend + 'pages/A.tsx']: "import {obtain as session} from '~/bridge/index'; session()",
+    [frontend + 'pages/B.tsx']: "import * as facade from '~/bridge/index'; facade.obtain()",
+    [frontend + 'router/guard.ts']: "const beforeLoad = () => import('~/bridge/index')",
+    [frontend + 'routes/Lazy.tsx']:
+      "import callback from '~/bridge'; export default () => <View load={callback}/>",
+    [frontend + 'utils/read.ts']:
+      "import {useAuth} from '~/hooks/auth'; export function read(){return useAuth()}",
+    [frontend + 'pages/C.tsx']: "import {read} from '~/utils/read'; read()",
+  });
+  const blocked = findings.filter((f) => f.rule === 'page-feature');
+  assert.equal(new Set(blocked.map((f) => f.file)).size, 5);
+  assert.ok(blocked.some((f) => f.detail.includes('hooks/auth.ts#useAuth')));
+});
+
+test('direct context and transport access cannot hide in components or providers', () => {
+  const { findings } = fixture({
+    [frontend + 'CharacterContext/context.ts']:
+      'export const CharacterContext = {}; export function useCharacter(){}',
+    [frontend + 'pages/Sheet.tsx']: "import {useCharacter as read} from '~/CharacterContext/context'; read()",
+    [frontend + 'pages/List.tsx']:
+      "import {CharacterContext as ctx} from '~/CharacterContext/context'; useContext(ctx)",
+    [frontend + 'api/schema.ts']: "export type paths = {}; fetch('generated')",
+    [frontend + 'features/save.ts']: 'export const commit = () => 1',
+    [frontend + 'components/Dialog.tsx']: [
+      "import {useQuery as data} from '@tanstack/react-query'",
+      "import {commit} from '~/features/save'",
+      "import {Sheet} from '~/pages/Sheet'",
+      "import type {paths} from '~/api/schema'",
+      "import OBR from '@owlbear-rodeo/sdk'",
+      "client.setQueryData(key, value); sessionStorage.getItem('k'); window.fetch(url)",
+    ].join('\n'),
+    [frontend + 'CoreProviders.tsx']: "import {useMutation} from '@tanstack/react-query'",
+  });
+  assert.equal(new Set(findings.filter((f) => f.rule === 'page-feature').map((f) => f.file)).size, 2);
+  assert.ok(findings.some((f) => f.rule === 'ui-upward'));
+  assert.ok(!findings.some((f) => f.file.endsWith('/api/schema.ts')));
+  for (const name of [
+    '#useQuery',
+    '#commit',
+    'schema.ts#paths',
+    'owlbear-rodeo',
+    'setQueryData@',
+    'sessionStorage@',
+    'fetch@',
+    '#useMutation',
+  ]) {
+    assert.ok(
+      findings.some((f) => f.rule === 'ui-internals' && f.detail.includes(name)),
+      name
+    );
+  }
+});
+
+test('NodeNext routes, HTTP helpers, services and domain code cannot bypass ownership', () => {
+  const { findings } = fixture({
+    [backend + 'repositories/user.ts']: 'export const read = () => 1',
+    [backend + 'bridge/index.ts']: "export {read as lookup} from '../repositories/user.js'",
+    [backend + 'routes/user.ts']:
+      "import {lookup} from '../bridge/index.js'; import type {Prisma} from '@prisma/client'; const run = () => fetch(url)",
+    [backend + 'http/header.ts']: "import {read} from '../repositories/user.js'",
+    [backend + 'services/user.ts']: "import '../routes/user.js'; import type {FastifyRequest} from 'fastify'",
+    [backend + 'domain/user.ts']:
+      "import {read} from '../repositories/user.js'; import {readFile} from 'node:fs'; Math.random(); process.env.NODE_ENV; Date.now()",
+    [backend + 'schemas/unsafe.ts']: "export * from '../services/user.js'",
+    [backend + 'routes/dynamic.ts']: "import('../repositories/user.js'); import(name)",
+  });
+  const has = (rule: string, value: string) =>
+    assert.ok(
+      findings.some((f) => f.rule === rule && f.detail.includes(value)),
+      rule + ' ' + value
+    );
+  has('route-service', 'repositories/user.ts#read');
+  has('route-service', '@prisma/client#Prisma');
+  has('route-service', 'fetch@');
+  has('route-service', 'repositories/user.ts#*');
+  has('computed-import', 'computed-import@');
+  has('service-layer', 'routes/user.ts');
+  has('service-layer', 'FastifyRequest');
+  has('schema-runtime', 'services/user.ts');
+  for (const value of ['#read', 'node:fs', 'Math.random@', 'process.env@', 'Date.now@']) {
+    has('domain-io', value);
+  }
+});
+
+test('runtime SCCs count edges, including chords, mixed imports and side effects, but exclude erased types', () => {
+  const files = {
+    [frontend + 'a.ts']: "import '~/group'; export type A = string; export const a = 1",
+    [frontend + 'group/index.ts']: "export {c} from '../c'",
+    [frontend + 'c.ts']: "import {type A, a} from './a'; export const c = a",
+    [frontend + 'type.ts']: "import type {other} from './other'",
+    [frontend + 'other.ts']: "import './type'",
+  };
+  const before = fixture(files);
+  assert.deepEqual(before.groups, [[frontend + 'a.ts', frontend + 'c.ts', frontend + 'group/index.ts']]);
+  assert.equal(before.findings.length, 3);
+  const debt = before.findings.map((item) => 'RPG-430 ' + identity(item)).join('\r\n');
+  const after = fixture({ ...files, [frontend + 'a.ts']: files[frontend + 'a.ts'] + "; import('./c')" });
+  const { errors } = compare(after.findings, debt, register, today);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /NEW runtime-cycle.*a\.ts.*c\.ts/);
+});
+
+test('a same-count substitution, duplicate caller and stale baseline all fail', () => {
+  const run = (key: string) =>
+    fixture({ [frontend + 'components/Box.tsx']: "client.setQueryData('" + key + "', value)" }).findings;
+  const before = run('a');
+  const debt = 'RPG-432 ' + identity(before[0]);
+  assert.deepEqual(compare(before, debt, register, today).errors, []);
+  const swapped = compare(run('b'), debt, register, today);
+  assert.equal(swapped.errors.length, 2);
+  assert.match(swapped.errors[0], /^NEW/);
+  assert.match(swapped.errors[1], /^STALE/);
+  assert.equal(compare([...before, ...before], debt, register, today).errors.length, 1);
+});
+
+test('the ADR alone can authorize an exact, current site', () => {
+  const finding: Finding = {
+    rule: 'route-service',
+    file: backend + 'routes/a.ts',
+    detail: 'fetch@123',
+    line: 42,
+  };
+  const row = {
+    site: identity(finding) + ' line 42',
+    owner: 'team',
+    issue: 'RPG-419',
+    constraint: 'SDK',
+    attempt: 'adapter',
+    reviewer: 'reviewer',
+    test: 'fixture',
+    revision: 'a'.repeat(40),
+    expires: '2027-01-01',
+    removal: 'upgrade SDK',
+  };
+  const adr = '## Exception register\n\n\x60\x60\x60json\n' + JSON.stringify(row) + '\n\x60\x60\x60\n';
+  assert.deepEqual(compare([finding], '', adr, today).errors, []);
+  assert.equal(compare([{ ...finding, line: 43 }], '', adr, today).errors.length, 2);
+  assert.equal(compare([], '', adr, today).errors.length, 1);
+  assert.throws(() => compare([finding], '', adr, row.expires), /expired/);
+  assert.throws(() => compare([finding], '', register + adr, today));
+});
+test('a type-only path to a private dependency and a cross-app source import fail', () => {
+  const { findings } = fixture({
+    [backend + 'domain/amount.ts']: 'export type Amount = number',
+    [frontend + 'features/items/internal/key.ts']: 'export type Key = string',
+    [frontend + 'pages/Test.tsx']:
+      "import type {Key} from '~/features/items/internal/key'; type Amount = import('../../../backend/src/domain/amount').Amount",
+  });
+  assert.deepEqual(findings.map((f) => f.rule).sort(), ['app-boundary', 'ui-internals']);
+});
+
+test('each page hook caller is tracked even when the import already exists', () => {
+  const sheet = frontend + 'pages/Sheet.tsx';
+  const code = "import {useAuth as read} from '~/hooks/useAuth'; const first = () => read()";
+  const files = { [sheet]: code, [frontend + 'hooks/useAuth.ts']: 'export function useAuth(){}' };
+  const debt = fixture(files)
+    .findings.map((f) => 'RPG-432 ' + identity(f))
+    .join('\n');
+  const current = fixture({ ...files, [sheet]: code + '; const second = () => read()' });
+  assert.equal(compare(current.findings, debt, register, today).errors.length, 1);
+});
+test('baseUrl imports, cross-feature internals and indirect HTTP I/O cannot bypass the rules', () => {
+  const { findings } = fixture({
+    [frontend + 'api/client.ts']: 'export const load = () => 1',
+    [frontend + 'components/Profile.tsx']: "import {load} from 'src/api/client'",
+    [frontend + 'features/one/internal/key.ts']: "export const key = 'private'",
+    [frontend + 'features/one/useMine.ts']: "import {key} from './internal/key'",
+    [frontend + 'features/two/useOther.ts']: "import {key} from '../one/internal/key'",
+    [backend + 'extra.ts']: 'export const send = () => fetch(url)',
+    [backend + 'routes/mail.ts']: "import {send} from '../extra.js'",
+  });
+  assert.deepEqual(findings.map((f) => f.rule).sort(), ['route-service', 'ui-internals', 'ui-internals']);
+});
