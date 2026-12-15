@@ -36,7 +36,7 @@ Solid arrows show dependencies. The dotted arrow crosses the process boundary. S
 
 Each row gives a permitted example and a violation. Names for proposed operations are illustrative. Classify a file by the work it does and what importing it loads. Track a mixed module by its specific uses until split.
 
-**Verification key.** G means check the resolved dependency graph. C means check calls in the source, including globals without imports. R means trace the behavior using the [review checklist](#review-checklist). G and C describe planned checks in [RPG-419](https://linear.app/rpgtoolsco/issue/RPG-419). Reviewers apply the rules manually until those checks ship.
+**Verification key.** G means check the resolved dependency graph. C means check calls in the source, including globals without imports. R means trace the behavior using the [review checklist](#review-checklist). The [local checker](../agents/architecture-check.md) implements the static checks in [RPG-419](https://linear.app/rpgtoolsco/issue/RPG-419). Reviewers verify the documented blind spots and behavior. CI enforcement follows separately after approval.
 
 ### Frontend
 
