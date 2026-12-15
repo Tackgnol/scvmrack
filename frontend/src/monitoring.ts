@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/react";
 import type { ErrorEvent, EventHint } from "@sentry/react";
 import {
   getApiErrorCode,
@@ -58,6 +59,20 @@ export function monitoringOperation(
     (part): part is string => typeof part === "string" && part.length > 0,
   );
   return parts.slice(0, 2).join(" ") || "unknown_operation";
+}
+
+export function captureQueryCacheError(
+  error: unknown,
+  query: { queryKey: readonly unknown[]; meta?: Record<string, unknown> },
+): void {
+  if (query.meta?.skipGlobalErrorCapture) {
+    return;
+  }
+  if (shouldCaptureClientError(error)) {
+    Sentry.captureException(error, {
+      tags: { operation: monitoringOperation(query.queryKey) },
+    });
+  }
 }
 
 export function prepareFrontendEvent(

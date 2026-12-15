@@ -356,6 +356,7 @@
     "classlessHint": "Bez klasy. Bez zdolności. Tylko ty i mrok.",
     "classlessLabel": "Bez klasy",
     "classLoadError": "Nie udało się wczytać klas",
+    "classLoadOffline": "Brak połączenia z internetem. Klasy wczytają się po odzyskaniu połączenia.",
     "classlessStatChoiceLabel": "{{stat}} kości {{dice}}, LOW {{min}}, MAX {{max}}",
     "classlessStatsBoosted": "Wzmocnione",
     "classlessStatsBoostTo": "Kliknij po {{value}}",

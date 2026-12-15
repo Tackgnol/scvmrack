@@ -359,6 +359,7 @@
     "classlessHint": "No class. No abilities. Just you and the dark.",
     "classlessLabel": "Classless",
     "classLoadError": "Failed to load classes",
+    "classLoadOffline": "You're offline. Classes will load when you reconnect.",
     "classlessStatChoiceLabel": "{{stat}} dice {{dice}}, LOW {{min}}, MAX {{max}}",
     "classlessStatsBoosted": "Boosted",
     "classlessStatsBoostTo": "Tap for {{value}}",
