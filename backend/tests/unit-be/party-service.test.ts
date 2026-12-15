@@ -88,6 +88,10 @@ const state = {
   party: null as (PartyRow & { members: Member[] }) | null,
   partyByToken: null as PartyRow | null,
   partyByObrRoomId: null as (PartyRow & { members: Member[] }) | null,
+  lockedRoomParty: undefined as
+    | { id: string; ownerUserId: string; _count: { members: number } }
+    | null
+    | undefined,
   charForJoin: null as CharForJoin,
   charForJoinById: new Map<string, NonNullable<CharForJoin>>(),
   ownerList: [] as Array<PartyRow & { memberCount: number }>,
@@ -131,6 +135,7 @@ function resetState(): void {
   state.party = null;
   state.partyByToken = null;
   state.partyByObrRoomId = null;
+  state.lockedRoomParty = undefined;
   state.charForJoin = null;
   state.charForJoinById = new Map();
   state.ownerList = [];
@@ -229,12 +234,18 @@ mock.module('../../src/repositories/party-repository.js', {
       ) => {
         state.roomLocks.push(locks);
         return work({
-          findRoomParty: async () =>
-            state.partyByObrRoomId && {
-              id: state.partyByObrRoomId.id,
-              ownerUserId: state.partyByObrRoomId.ownerUserId,
-              _count: { members: state.partyByObrRoomId.members.length },
-            },
+          findRoomParty: async () => {
+            if (state.lockedRoomParty !== undefined) {
+              return state.lockedRoomParty;
+            }
+            return (
+              state.partyByObrRoomId && {
+                id: state.partyByObrRoomId.id,
+                ownerUserId: state.partyByObrRoomId.ownerUserId,
+                _count: { members: state.partyByObrRoomId.members.length },
+              }
+            );
+          },
           deleteParty: async (id: string) => {
             state.deleteCalls.push(id);
           },
@@ -1311,8 +1322,82 @@ test('attachRoom tells the GM to claim a populated system room party', async () 
   assert.equal((r as any).error.statusCode, 409);
   assert.equal((r as any).error.code, 'ROOM_PARTY_HAS_MEMBERS');
   assert.match((r as any).error.message, /Claim it instead/);
+  assert.deepEqual(state.roomLocks, []);
+  assert.deepEqual(state.deleteCalls, []);
   assert.deepEqual(state.roomMoves, []);
 });
+
+test('attachRoom returns 409 ROOM_ALREADY_PROMOTED without deleting when locked reread sees a member joined mid-race', async () => {
+  state.party = partyWith([], 'gm-1');
+  state.partyByObrRoomId = {
+    ...partyWith([], 'system:obr-room'),
+    id: OTHER_PARTY_ID,
+    obrRoomId: 'system-room',
+  };
+  state.lockedRoomParty = {
+    id: OTHER_PARTY_ID,
+    ownerUserId: 'system:obr-room',
+    _count: { members: 1 },
+  };
+
+  const r = await service().attachRoom({
+    session: gm('gm-1'),
+    id: PARTY_ID,
+    obrRoomId: 'system-room',
+  });
+
+  assert.equal(r.ok, false);
+  assert.equal((r as any).error.statusCode, 409);
+  assert.equal((r as any).error.code, 'ROOM_ALREADY_PROMOTED');
+  assert.deepEqual(state.roomLocks, [
+    { partyIds: [OTHER_PARTY_ID, PARTY_ID], roomId: 'system-room' },
+  ]);
+  assert.deepEqual(state.deleteCalls, []);
+  assert.deepEqual(state.roomMoves, []);
+  assert.deepEqual(state.setObrRoomCalls, []);
+});
+
+for (const [label, lockedRoomParty] of [
+  [
+    'claimed by another GM under lock',
+    { id: OTHER_PARTY_ID, ownerUserId: 'other-gm', _count: { members: 0 } },
+  ],
+  [
+    'replaced by a different party under lock',
+    {
+      id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      ownerUserId: 'system:obr-room',
+      _count: { members: 0 },
+    },
+  ],
+  ['detached/missing under lock', null],
+] as const) {
+  test(`attachRoom returns 409 ROOM_ALREADY_PROMOTED without deleting when system room party is ${label}`, async () => {
+    state.party = partyWith([], 'gm-1');
+    state.partyByObrRoomId = {
+      ...partyWith([], 'system:obr-room'),
+      id: OTHER_PARTY_ID,
+      obrRoomId: 'system-room',
+    };
+    state.lockedRoomParty = lockedRoomParty;
+
+    const r = await service().attachRoom({
+      session: gm('gm-1'),
+      id: PARTY_ID,
+      obrRoomId: 'system-room',
+    });
+
+    assert.equal(r.ok, false);
+    assert.equal((r as any).error.statusCode, 409);
+    assert.equal((r as any).error.code, 'ROOM_ALREADY_PROMOTED');
+    assert.deepEqual(state.roomLocks, [
+      { partyIds: [OTHER_PARTY_ID, PARTY_ID], roomId: 'system-room' },
+    ]);
+    assert.deepEqual(state.deleteCalls, []);
+    assert.deepEqual(state.roomMoves, []);
+    assert.deepEqual(state.setObrRoomCalls, []);
+  });
+}
 
 test('attachRoom rejects a room already claimed by another party with 409 ROOM_ALREADY_PROMOTED', async () => {
   state.party = partyWith([], 'gm-1');
