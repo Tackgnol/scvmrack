@@ -1,8 +1,6 @@
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import { Alert } from "@mui/material";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { classKeys } from "@/api/classes";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnackbar } from "@/SnackbarContext/SnackbarProvider";
@@ -56,18 +54,19 @@ export function ClassCreator({
 }: ClassCreatorProps) {
   const { t } = useTranslation();
   const { showError } = useSnackbar();
-  const queryClient = useQueryClient();
   const creator = useClassCreator(classId, initialDraft, initialDraftRecord, onSaved);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const discard = useMutation({
-    mutationFn: creator.draftAutosave.discard,
-    onSuccess: () => {
-      setConfirmDiscard(false);
-      void queryClient.invalidateQueries({ queryKey: classKeys.drafts() });
-      onDiscarded?.();
-    },
-    onError: () => showError(t("creator.draftDiscardFailed", "The draft couldn't be discarded. Try again.")),
-  });
+  const { discardPending, refreshFailed } = creator.draftAutosave;
+  const discard = async () => {
+    try {
+      if (await creator.draftAutosave.discard()) {
+        setConfirmDiscard(false);
+        onDiscarded?.();
+      }
+    } catch {
+      showError(t("creator.draftDiscardFailed", "The draft couldn't be discarded. Try again."));
+    }
+  };
   useCreatorShortcuts(creator);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
@@ -171,7 +170,7 @@ export function ClassCreator({
                   t("creator.draftUnsaved", "Draft not saved. Your next edit tries again.")}
                 {creator.restoredUnsavedChanges &&
                   ` ${t("creator.draftRestored", "Restored your unsaved changes.")}`}
-                {creator.draftAutosave.record &&
+                {(creator.draftAutosave.record || creator.draftAutosave.state === "saving") &&
                   creator.draftAutosave.state !== "conflict" && (
                     <DiscardDraft
                       type="button"
@@ -310,25 +309,25 @@ export function ClassCreator({
       <MorkBorgModal
         role="alertdialog"
         open={confirmDiscard}
-        onClose={() => setConfirmDiscard(false)}
-        title={t("creator.draftDiscardConfirm", "Discard this unfinished draft?")}
+        onClose={() => { if (!discardPending && !refreshFailed) { setConfirmDiscard(false); } }}
+        title={refreshFailed ? t("classes.draftRefreshFailed") : t("creator.draftDiscardConfirm", "Discard this unfinished draft?")}
         maxWidth="xs"
         actions={
           <>
-            <ModalButton variant="secondary" onClick={() => setConfirmDiscard(false)}>
+            {!refreshFailed && <ModalButton variant="secondary" disabled={discardPending} onClick={() => setConfirmDiscard(false)}>
               {t("actions.cancel", "Cancel")}
-            </ModalButton>
-            <ModalButton variant="danger" disabled={discard.isPending} onClick={() => discard.mutate()}>
-              {t("creator.draftDiscard", "Discard")}
+            </ModalButton>}
+            <ModalButton variant={refreshFailed ? "secondary" : "danger"} disabled={discardPending} onClick={() => void discard()}>
+              {refreshFailed ? t("classes.refreshDrafts") : t("creator.draftDiscard", "Discard")}
             </ModalButton>
           </>
         }
       >
-        <p>
+        {!refreshFailed && <p>
           {creator.draft.name[creator.language].trim()
             ? t("classes.discardLoss", "“{{name}}” will be permanently deleted.", { name: creator.draft.name[creator.language].trim() })
             : t("creator.draftDiscardLoss", "This unfinished draft will be permanently deleted.")}
-        </p>
+        </p>}
       </MorkBorgModal>
     </Layout>
   );

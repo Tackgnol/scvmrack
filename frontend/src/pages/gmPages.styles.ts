@@ -1,5 +1,5 @@
 import { partyColors, partyFonts } from '@/theme/partyTokens';
-import { Box, Button, CircularProgress, Typography, styled } from '@mui/material';
+import { Box, Button, Typography, styled } from '@mui/material';
 
 export const Page = styled(Box)({
   paddingTop: 16,
@@ -43,16 +43,7 @@ export const Lede = styled(Typography)({
   margin: 0,
 }) as typeof Typography;
 
-export const CenterRow = styled(Box)({
-  display: 'flex',
-  justifyContent: 'center',
-  paddingTop: 32,
-  paddingBottom: 32,
-});
-
-export const Spinner = styled(CircularProgress)({
-  color: partyColors.pink,
-});
+export { CenterRow, Spinner } from "@/theme/gmLoading.styles";
 
 export const EmptyText = styled(Box)({
   backgroundColor: partyColors.black,

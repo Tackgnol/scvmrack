@@ -1826,6 +1826,8 @@
     "appealEmailLink": "Odwołanie e-mailem",
     "archived": "Zarchiwizowana",
     "discardFailed": "Nie udało się odrzucić szkicu. Spróbuj ponownie.",
+    "draftRefreshFailed": "Szkic odrzucony. Nie udało się odświeżyć listy.",
+    "refreshDrafts": "Odśwież szkice",
     "disputeFailed": "Nie udało się wysłać odwołania. Spróbuj ponownie.",
     "disputeSent": "Odwołanie wysłane. Rozpatrzy je człowiek, a odpowiedź przyjdzie e-mailem.",
     "draft": "Niedokończony szkic",

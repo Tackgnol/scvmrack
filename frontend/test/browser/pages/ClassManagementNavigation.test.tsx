@@ -3,7 +3,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Link, 
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { createClassDraft, deleteClassDraft, getClass, getClassDraft, getMyCreationBan, listClassDrafts, listMyClasses, saveClass, updateClassDraft, type OwnClassSummary, type SavedClass, type StoredClassDraft } from '@/api/classes';
+import { classKeys, createClassDraft, deleteClassDraft, getClass, getClassDraft, getMyCreationBan, listClassDrafts, listMyClasses, saveClass, updateClassDraft, type OwnClassSummary, type SavedClass, type StoredClassDraft } from '@/api/classes';
 import { blankDraft } from '@/components/organisms/class-creator/creatorShared.utils';
 import { ClassesPage } from '@/pages/ClassesPage';
 import { ClassCreatorPage } from '@/pages/ClassCreatorPage';
@@ -239,10 +239,55 @@ it('navigates to the saved class on first save and reads it again on reload (RPG
 it('leaves a discarded draft URL for My classes (RPG-362)', async () => {
   vi.mocked(getClassDraft).mockResolvedValue({ id: 14, classId: null, draft: blankDraft(), revision: 1, updatedAt: '2026-10-23T12:00:00Z', expiresAt: '2027-01-21T12:00:00Z' });
   vi.mocked(deleteClassDraft).mockResolvedValue(undefined);
-  const { router } = await openManagement('/gm/classes/draft/14');
+  const { router, client } = await openManagement('/gm/classes/draft/14');
   await userEvent.click(page.getByRole('button', { name: 'Discard', exact: true }));
   await userEvent.click(page.getByRole('alertdialog').getByRole('button', { name: 'Discard', exact: true }));
   await expect.poll(() => router.state.location.pathname).toBe('/gm/classes');
   await expect.element(page.getByRole('heading', { name: 'My classes', exact: true })).toBeVisible();
-  await expect.poll(() => deleteClassDraft).toHaveBeenCalledWith(14);
+  expect(deleteClassDraft).toHaveBeenCalledExactlyOnceWith(14);
+  expect(getClassDraft).toHaveBeenCalledExactlyOnceWith(14);
+  expect(client.getQueryData(classKeys.draft(14))).toBeUndefined();
+  expect(listClassDrafts).toHaveBeenCalledTimes(1);
+});
+
+it('discards the saved-class prompt without refetching unrelated data or reopening it', async () => {
+  const draft = { ...blankDraft(), name: { en: 'Ink Keeper', pl: '' } };
+  const saved: SavedClass = { id: 7, version: 1, status: 'active', playingCount: 1, takenDownAt: null, takedownReason: null, draft };
+  const record: StoredClassDraft = { id: 24, classId: 7, draft, revision: 1, updatedAt: '2026-10-23T12:00:00Z', expiresAt: '2027-01-21T12:00:00Z' };
+  vi.mocked(getClass).mockResolvedValue(saved);
+  vi.mocked(listClassDrafts).mockResolvedValueOnce([record]).mockResolvedValue([]);
+  vi.mocked(deleteClassDraft).mockResolvedValue(undefined);
+  const { client } = await openManagement('/gm/classes/7');
+  await expect.element(page.getByRole('button', { name: 'Resume' })).toBeVisible();
+  client.setQueryData(classKeys.draft(24), record);
+  client.setQueryData(classKeys.creationBan(), { banned: false });
+  localStorage.setItem('scvmrack-class-draft-unsaved-v1:24', 'mirror');
+  await userEvent.click(page.getByRole('button', { name: 'Discard', exact: true }));
+  await expect.element(page.getByRole('textbox', { name: 'Class name', exact: true })).toHaveValue('Ink Keeper');
+  await expect.poll(() => client.isMutating()).toBe(0);
+  expect(deleteClassDraft).toHaveBeenCalledExactlyOnceWith(24);
+  expect(listClassDrafts).toHaveBeenCalledTimes(2);
+  expect(getClass).toHaveBeenCalledTimes(1);
+  expect(client.getQueryData(classKeys.draft(24))).toBeUndefined();
+  expect(client.getQueryState(classKeys.creationBan())?.isInvalidated).toBe(false);
+  expect(localStorage.getItem('scvmrack-class-draft-unsaved-v1:24')).toBeNull();
+});
+
+it('does not redirect a different draft visit when the prior delete finishes', async () => {
+  let finish!: () => void;
+  vi.mocked(deleteClassDraft).mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+  vi.mocked(getClassDraft).mockImplementation(async id => ({
+    id, classId: null, draft: { ...blankDraft(), name: { en: 'Draft ' + id, pl: '' } },
+    revision: 1, updatedAt: '2026-10-23T12:00:00Z', expiresAt: '2027-01-21T12:00:00Z',
+  }));
+  const { router, client } = await openManagement('/gm/classes/draft/14');
+  await userEvent.click(page.getByRole('button', { name: 'Discard', exact: true }));
+  await userEvent.click(page.getByRole('alertdialog').getByRole('button', { name: 'Discard', exact: true }));
+  await expect.poll(() => deleteClassDraft).toHaveBeenCalledExactlyOnceWith(14);
+  await router.navigate({ to: '/gm/classes/draft/$draftId', params: { draftId: '15' } });
+  await expect.element(page.getByRole('textbox', { name: 'Class name', exact: true })).toHaveValue('Draft 15');
+  finish();
+  await expect.poll(() => client.isMutating()).toBe(0);
+  expect(router.state.location.pathname).toBe('/gm/classes/draft/15');
+  expect(getClassDraft).toHaveBeenCalledTimes(2);
 });

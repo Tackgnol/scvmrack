@@ -1,8 +1,9 @@
-import { classKeys, deleteClassDraft, getClass, listClassDrafts } from "@/api/classes";
+import type { StoredClassDraft } from "@/api/classes";
+import { useSavedClass, useClassDrafts } from "@/features/classes/useClassCreatorVisit";
+import { useDiscardClassDraft } from "@/features/classes/useDiscardClassDraft";
 import { CardAction, CenterRow, Spinner } from "@/pages/gmPages.styles";
 import { getUserFacingApiErrorMessage } from "@/utils/errorUtils";
 import { Alert, Button, Stack } from "@mui/material";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,24 +17,22 @@ import type { SavedClassCreatorProps } from "./SavedClassCreator.models";
  */
 export function SavedClassCreator({ classId, onSaved }: SavedClassCreatorProps) {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const [choice, setChoice] = useState<"ask" | "resume" | "saved">("ask");
-  const classQuery = useQuery({
-    queryKey: classKeys.one(classId),
-    queryFn: () => getClass(classId),
-  });
-  const draftsQuery = useQuery({
-    queryKey: classKeys.drafts(),
-    queryFn: listClassDrafts,
-  });
-  const discard = useMutation({
-    mutationFn: deleteClassDraft,
-    onSuccess: () => {
-      setChoice("saved");
-      void queryClient.invalidateQueries({ queryKey: classKeys.drafts() });
-    },
-  });
+  const [resumed, setResumed] = useState<StoredClassDraft | null>(null);
+  const classQuery = useSavedClass(classId);
+  const draftsQuery = useClassDrafts();
+  const discard = useDiscardClassDraft();
 
+  if (discard.refreshFailed) {
+    return (
+      <Alert severity="warning" action={
+        <Button color="inherit" disabled={discard.isPending} onClick={() => discard.mutate(undefined)}>
+          {t("classes.refreshDrafts")}
+        </Button>
+      }>
+        {t("classes.draftRefreshFailed")}
+      </Alert>
+    );
+  }
   if (classQuery.error) {
     return (
       <Alert severity="error">
@@ -41,7 +40,7 @@ export function SavedClassCreator({ classId, onSaved }: SavedClassCreatorProps) 
       </Alert>
     );
   }
-  if (!classQuery.data || draftsQuery.isLoading) {
+  if (!classQuery.data || draftsQuery.isLoading || discard.isPending) {
     return (
       <CenterRow>
         <Spinner />
@@ -61,6 +60,7 @@ export function SavedClassCreator({ classId, onSaved }: SavedClassCreatorProps) 
                 "This class was taken down by moderation and can't be changed. You can appeal from My classes.",
               )
             : t("creator.archivedLocked", "This class is archived. Restore it on My classes before changing it.")}
+          {discard.error && t("creator.discardFailed", "The changes weren't discarded. Try again.")}
           {savedClass.takedownReason && (
             <>
               {" "}
@@ -85,13 +85,13 @@ export function SavedClassCreator({ classId, onSaved }: SavedClassCreatorProps) 
     );
   }
 
-  if (savedDraft && choice === "ask") {
+  if (savedDraft && !resumed) {
     return (
       <Alert
         severity="info"
         action={
           <Stack direction="row" spacing={1}>
-            <Button color="inherit" size="small" onClick={() => setChoice("resume")}>
+            <Button color="inherit" size="small" disabled={discard.isPending} onClick={() => setResumed(savedDraft)}>
               {t("creator.resumeDraft", "Resume")}
             </Button>
             <Button color="inherit" size="small" disabled={discard.isPending} onClick={() => discard.mutate(savedDraft.id)}>
@@ -108,7 +108,6 @@ export function SavedClassCreator({ classId, onSaved }: SavedClassCreatorProps) 
     );
   }
 
-  const resumed = choice === "resume" ? savedDraft : null;
   return (
     <ClassCreator
       key={`${savedClass.id}:${resumed?.id ?? "saved"}`}

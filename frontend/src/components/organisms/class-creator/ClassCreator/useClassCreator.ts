@@ -24,8 +24,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { readDraftMirror } from "./draftMirror.utils";
-import { useDraftAutosave } from "./useDraftAutosave";
+import { useDraftAutosave, useDraftMirror } from "@/features/classes/useDraftAutosave";
 
 type HistoryEntry = { before: ClassDraft; after: ClassDraft; at: number; control: string | null };
 const HISTORY_LIMIT = 30;
@@ -55,10 +54,8 @@ export function useClassCreator(
     return () => { mounted.current = false; };
   }, []);
   // An edit the server refused (an expired session) is kept in this browser; take it back while the server draft is unchanged.
-  const [keptEdit] = useState(() => {
-    const kept = initialDraftRecord ? readDraftMirror(initialDraftRecord.id, initialDraftRecord.revision) : null;
-    return kept && !sameDraft(kept, initialDraftRecord!.draft) ? kept : null;
-  });
+  const mirror = useDraftMirror(initialDraftRecord);
+  const keptEdit = mirror && initialDraftRecord && !sameDraft(mirror, initialDraftRecord.draft) ? mirror : null;
   const restoredDraft = keptEdit ?? initialDraftRecord?.draft ?? initialDraft;
   const draftRef = useRef(restoredDraft);
   const historyRef = useRef<{ undo: HistoryEntry[]; redo: HistoryEntry[] }>({
@@ -232,7 +229,10 @@ export function useClassCreator(
   });
 
   const discard = async () => {
-    await autosave.discard();
+    const refreshed = await autosave.discard();
+    if (!mounted.current || !refreshed) {
+      return false;
+    }
     const resetDraft = classId === null ? blankDraft() : initialDraft;
     replaceDraft(resetDraft);
     historyRef.current = { undo: [], redo: [] };
@@ -247,6 +247,7 @@ export function useClassCreator(
     setOpenItem(null);
     setSavedRevision(null);
     testRoll.reset();
+    return true;
   };
 
   return {

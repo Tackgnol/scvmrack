@@ -152,7 +152,7 @@ export function ClassesPage() {
             components={{ mail: <a href="mailto:contact@rpgtools.co">contact@rpgtools.co</a> }}
           />
         </ZineLine>
-        <RemovalDialog target={removalTarget} onClose={() => setRemovalTarget(null)} />
+        <RemovalDialog key={removalTarget ? `${removalTarget.kind}:${removalTarget.id}` : "closed"} target={removalTarget} onClose={() => setRemovalTarget(null)} />
         <DisputeDialog classId={disputeTarget} onClose={() => setDisputeTarget(null)} />
         <PublishDialog target={publishTarget} onClose={() => setPublishTarget(null)} />
       </Page>

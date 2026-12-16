@@ -9,6 +9,7 @@ import type {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import BrowserTestProvider from "../BrowserTestProvider";
 import { mockLinkHref } from "../mockLinkHref";
+import i18n, { loadLanguage } from "@/i18n";
 import { ClassesPage } from "@/pages/ClassesPage";
 import { deleteClassDraft, listClassDrafts, listMyClasses, publishClass, removeClass } from "@/api/classes";
 import { blankDraft } from "@/components/organisms/class-creator/creatorShared.utils";
@@ -165,6 +166,33 @@ describe("ClassesPage", () => {
 
     await expect.poll(() => vi.mocked(publishClass).mock.calls[0]?.[0]).toBe(9);
   });
+  it("retries only the draft list in Polish after a committed deletion", async () => {
+    await loadLanguage("pl");
+    await i18n.changeLanguage("pl");
+    try {
+      vi.mocked(listMyClasses).mockResolvedValue([]);
+      vi.mocked(listClassDrafts)
+        .mockResolvedValueOnce([{ id: 3, classId: null, draft: blankDraft(), revision: 1, updatedAt: "2026-10-12T00:00:00.000Z", expiresAt: "2027-01-10T00:00:00.000Z" }])
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValue([]);
+      vi.mocked(deleteClassDraft).mockResolvedValue();
+      await renderPage();
+      await userEvent.click(page.getByTestId("class-draft").getByRole("button", { name: "Odrzuć" }));
+      const dialog = page.getByRole("alertdialog");
+      await userEvent.click(dialog.getByRole("button", { name: "Odrzuć" }));
+      await expect.element(dialog.getByText("Szkic odrzucony. Nie udało się odświeżyć listy.")).toBeVisible();
+      await userEvent.click(dialog.getByRole("button", { name: "Odśwież szkice" }));
+      await expect.element(dialog).not.toBeInTheDocument();
+      await expect.element(page.getByTestId("class-draft")).not.toBeInTheDocument();
+      expect(deleteClassDraft).toHaveBeenCalledExactlyOnceWith(3);
+      expect(listClassDrafts).toHaveBeenCalledTimes(3);
+      expect(listMyClasses).toHaveBeenCalledTimes(1);
+      expect(removeClass).not.toHaveBeenCalled();
+    } finally {
+      await i18n.changeLanguage("en");
+    }
+  });
+
   it("confirms draft discard and class removal with their different consequences", async () => {
     vi.mocked(listClassDrafts).mockResolvedValue([{ id: 3, classId: null, draft: { ...blankDraft(), name: { en: "Unfinished", pl: "" } }, revision: 1, updatedAt: "2026-10-12T00:00:00.000Z", expiresAt: "2027-01-10T00:00:00.000Z" }]);
     vi.mocked(listMyClasses).mockResolvedValue([{ id: 9, lineageId: "b", name: "Bog Witch", description: null, languages: ["en"], visibility: "private", status: "active", originCount: 1, takenDownAt: null, takedownReason: null, everPublished: false }]);

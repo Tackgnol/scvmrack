@@ -1797,6 +1797,8 @@
     "appealEmailLink": "Appeal by email",
     "archived": "Archived",
     "discardFailed": "The draft wasn't discarded. Try again.",
+    "draftRefreshFailed": "Draft discarded. The list couldn't refresh.",
+    "refreshDrafts": "Refresh drafts",
     "disputeFailed": "The dispute wasn't sent. Try again.",
     "disputeSent": "Dispute sent. A person will review it and answer by email.",
     "draft": "Unfinished draft",

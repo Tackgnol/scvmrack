@@ -15,6 +15,7 @@ vi.mock("@/api/classes", () => ({
   classKeys: { draft: (id: number) => ["draft", id], one: (id: number) => ["class", id], creationBan: () => ["creation-ban"] },
   getClass: vi.fn(),
   getClassDraft: vi.fn(),
+  listClassDrafts: vi.fn(),
   getMyCreationBan: vi.fn(),
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: vi.fn() }));
@@ -57,6 +58,7 @@ describe("ClassCreatorPage creation bans", () => {
 
     await expect.element(page.getByText("New class editor")).toBeVisible();
     expect(vi.mocked(ClassCreator).mock.lastCall?.[0].initialDraft).toEqual(saved);
+    expect(getMyCreationBan).not.toHaveBeenCalled();
   });
 
   it("reads a resumed draft once, so a save that deletes it never reloads it (RPG-317)", async () => {
