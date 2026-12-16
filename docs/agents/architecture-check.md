@@ -10,6 +10,25 @@ npm --prefix backend run test:architecture
 
 The first command prints counts and cycle members. It exits zero when every current match corresponds to one existing debt entry or one active approval. A new match, stale entry, invalid register or unresolved project module fails the run. Use `--list` to locate an existing match by path, symbol, call ID and current line. The final command runs isolated fixtures, including same-count substitutions and new paths inside a cycle.
 
+## Woodpecker and the advisory report
+
+The pull request, `dev` and `master` validation workflows run `check:architecture` and `test:architecture` immediately after the backend dependency install. The unit step stops on a boundary violation, an invalid approval, stale debt or a failed fixture. There is no complexity or CRAP gate. Security scans, suite dependencies and deploy conditions are unchanged.
+
+Install development dependencies for both apps. Run these commands from the repository root on the revision you want to measure.
+
+```sh
+npm --prefix backend run test:coverage && npm --prefix backend run report:architecture
+```
+
+The existing coverage command runs backend unit tests under c8, then frontend unit and browser tests under Istanbul. The browser defaults to Chromium. The command clears the previous merged JSON first and stops on a failed suite. The shared merge step uses `istanbul-lib-coverage` and writes HTML, text, LCOV and JSON. Run the entire chain after changing revisions or editing sources. The report requires `backend/coverage/coverage-final.json` and trusts the operator to have collected it on this checkout. Running the merge step alone cannot establish that the suites passed.
+
+The report writes `backend/reports/architecture.json`. To compare two clean revisions, save each JSON and diff the `totals`, `directories`, `cycles` and `boundaries` fields. Check tool versions and unknown counts first. Keep generated coverage and logs out of version control.
+
+- Directory edges count distinct file pairs, separated by runtime and type imports. Each boundary finding includes the rule, file, line, import or call identifier, remediation and any associated ticket.
+- ESLint's classic complexity rule scores each function and callback separately. The adapter reads the rule's numeric result through ESLint's internal rule API. Run the fixtures after upgrading ESLint. If a file cannot be measured, the report marks it `unmeasured`, finishes the other files and exits nonzero.
+- Istanbul merges statements by source range. A hit in either frontend suite counts once. The innermost function owns each statement start or mapped backend line. Lines shared by sibling functions are skipped. These are statement and line measures, not branch coverage.
+- CRAP uses `CC + CC² × (1 − covered / total)³`. Missing or out-of-range data and functions with no usable points score `null`. The report counts CC above 10 and CRAP above 30 for review.
+
 ## Reading the result
 
 [ADR 0002](../adr/0002-operation-ownership.md) defines the rules. [The policy](../../backend/scripts/architecture/policy.ts) names the checks and prints the suggested fix for each new finding.
@@ -46,4 +65,4 @@ Each object must contain nonempty strings for `site` (the entire `--list` line i
 - The scanner resolves project paths, index files, NodeNext specifiers, explicit type imports and re-exports, literal lazy imports and side effects. External packages are classified by specifier. Generated `frontend/src/api/schema.ts` and declaration files are skipped as implementations. Their importers are checked.
 - The policy recognizes project conventions such as `pages/`, `router/`, `components/`, `hooks/`, `features/`, `routes/` and `services/`. Legacy backend `lib/` is treated conservatively. Confirm module roles, mixed exports and hook visibility when changing structure. Update fixtures when adding a new layout or API client.
 - Helper traversal is conservative. A mixed helper or star barrel may load unrelated code. The AST checks common calls and globals, without proving arbitrary data flow through callbacks, injected clients, reflection or dynamically selected properties. Review renamed wrappers, authorizations, retries, provider lifetimes and cache ordering by tracing the actual operation.
-- Keep the regular type checks and behavior tests. CI wiring and complexity reporting belong to [RPG-420](https://linear.app/rpgtoolsco/issue/RPG-420).
+- Keep the regular type checks and behavior tests. The architecture checks and advisory metrics cover separate questions.

@@ -29,6 +29,8 @@ steps:
         cp .npmrc backend/.npmrc
         cp .npmrc frontend/.npmrc
         npm --prefix backend ci --no-audit --no-fund
+        npm --prefix backend run check:architecture
+        npm --prefix backend run test:architecture
         npm --prefix backend/tests/unit-be run test
 
         npm --prefix frontend ci --no-audit --no-fund

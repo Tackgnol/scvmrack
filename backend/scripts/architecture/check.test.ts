@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { compare, identity } from './check.ts';
+import { complexity, crap, score } from './metrics.ts';
 import { scan } from './graph.ts';
 import { inspect, type Finding } from './policy.ts';
 
@@ -247,4 +248,89 @@ test('baseUrl imports, cross-feature internals and indirect HTTP I/O cannot bypa
     [backend + 'routes/mail.ts']: "import {send} from '../extra.js'",
   });
   assert.deepEqual(findings.map((f) => f.rule).sort(), ['route-service', 'ui-internals', 'ui-internals']);
+});
+
+test('classic complexity separates callbacks, default arguments and switch cases', () => {
+  const functions = complexity(
+    'frontend/src/example.ts',
+    [
+      'export function choose(value = 0) {',
+      '  switch (value) {',
+      '    case 1: return 1;',
+      '    case 2: return 2;',
+      '    default: return [value].map(x => x ? 3 : 4);',
+      '  }',
+      '}',
+    ].join('\n')
+  );
+  assert.deepEqual(
+    functions.map((f) => [f.name, f.cc]),
+    [
+      ['choose', 4],
+      ['<anonymous>', 2],
+    ]
+  );
+  assert.equal(crap(4, 0, 8), 20);
+  assert.equal(crap(4, 4, 8), 6);
+  assert.equal(crap(4, 8, 8), 4);
+  assert.equal(crap(4, 0, 0), null);
+  assert.equal(crap(4, 9, 8), null);
+  assert.equal(score(functions, undefined, false)[0].crap, null);
+});
+
+test('nested statements belong to the callback and ambiguous c8 lines stay unknown', () => {
+  const text =
+    'const a = () => 1; const b = () => 2;\nfunction c() {\n  const cb = () => 42;\n  return cb();\n}';
+  const span = (line: number, column: number) => ({
+    start: { line, column },
+    end: { line, column: column + 1 },
+  });
+  const functions = complexity('backend/src/other.ts', text);
+  const hits = { statementMap: { 1: span(1, 0), 2: span(3, 19), 3: span(4, 2) }, s: { 1: 1, 2: 0, 3: 1 } };
+  assert.deepEqual(
+    score(functions, hits, true).map((f) => f.crap),
+    [null, null, 1, 2]
+  );
+  assert.deepEqual(
+    score(functions, hits, false).map((f) => f.crap),
+    [null, null, 1, 2]
+  );
+});
+
+test('class fields and static blocks do not contribute implicit functions', () => {
+  const functions = complexity(
+    'frontend/src/methods.ts',
+    'class A { static { if (x) { f(); } } field = () => x?.y ?? 0; run() { return this.field(); } }'
+  );
+  assert.deepEqual(
+    functions.map((f) => [f.name, f.cc]),
+    [
+      ['field', 3],
+      ['run', 1],
+    ]
+  );
+});
+
+test('a removed page import cannot pay for a loader or a component bypass', () => {
+  const features = { [frontend + 'hooks/auth.ts']: 'export function useAuth() {}' };
+  const existing = fixture({
+    ...features,
+    [frontend + 'pages/Old.tsx']: "import {useAuth} from '~/hooks/auth'",
+  });
+  const debt = 'RPG-432 ' + identity(existing.findings[0]);
+  for (const [file, text, rule] of [
+    [
+      'router/load.ts',
+      "import {useAuth as load} from '~/hooks/auth'; export const beforeLoad = load",
+      'page-feature',
+    ],
+    ['components/Panel.tsx', "import {useQuery} from '@tanstack/react-query'", 'ui-internals'],
+  ]) {
+    const { findings } = fixture({ ...features, [frontend + file]: text });
+    const result = compare(findings, debt, register, today);
+    assert.equal(result.staleDebt, 1);
+    assert.equal(result.matches[0].kind, 'new');
+    assert.equal(result.matches[0].rule, rule);
+    assert.ok(result.errors.some((error) => error.includes(file)));
+  }
 });
