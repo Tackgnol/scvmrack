@@ -57,9 +57,17 @@ export function ClassCreator({
   const creator = useClassCreator(classId, initialDraft, initialDraftRecord, onSaved);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const { discardPending, refreshFailed } = creator.draftAutosave;
+  const closeDiscard = () => {
+    setConfirmDiscard(false);
+    if (refreshFailed) {
+      creator.draftAutosave.dismiss();
+      onDiscarded?.();
+    }
+  };
   const discard = async () => {
     try {
-      if (await creator.draftAutosave.discard()) {
+      const action = refreshFailed ? creator.draftAutosave.retryRefresh : creator.draftAutosave.discard;
+      if (await action()) {
         setConfirmDiscard(false);
         onDiscarded?.();
       }
@@ -67,7 +75,7 @@ export function ClassCreator({
       showError(t("creator.draftDiscardFailed", "The draft couldn't be discarded. Try again."));
     }
   };
-  useCreatorShortcuts(creator);
+  useCreatorShortcuts(creator, confirmDiscard);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (!creator.canUndo || creator.saved) {
@@ -311,7 +319,7 @@ export function ClassCreator({
           name={creator.draft.name[creator.language].trim()}
           pending={discardPending}
           refreshFailed={refreshFailed}
-          onClose={() => setConfirmDiscard(false)}
+          onClose={closeDiscard}
           onConfirm={() => void discard()}
         />
       )}

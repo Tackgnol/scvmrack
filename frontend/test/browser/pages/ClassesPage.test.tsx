@@ -166,6 +166,27 @@ describe("ClassesPage", () => {
 
     await expect.poll(() => vi.mocked(publishClass).mock.calls[0]?.[0]).toBe(9);
   });
+  it("keeps a pending removal open on Escape and reports the failure", async () => {
+    vi.mocked(listMyClasses).mockResolvedValue([{ id: 9, lineageId: "b", name: "Bog Witch", description: null, languages: ["en"], visibility: "private", status: "active", originCount: 1, takenDownAt: null, takedownReason: null, everPublished: false }]);
+    let fail!: (error: Error) => void;
+    vi.mocked(removeClass).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    await renderPage();
+    await userEvent.click(page.getByTestId("own-class").getByRole("button", { name: "Remove" }));
+    const dialog = page.getByRole("alertdialog");
+    const confirm = dialog.getByRole("button", { name: "Remove" });
+    await userEvent.click(confirm);
+    await expect.element(confirm).toBeDisabled();
+    await userEvent.click(dialog.getByRole("button", { name: i18n.t("common.closeDialog") }));
+    await userEvent.keyboard("{Escape}");
+    await expect.element(confirm).toBeDisabled();
+    fail(new Error("offline"));
+    await expect.element(confirm).toBeEnabled();
+    await expect.element(page.getByText(i18n.t("errors.network"))).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(removeClass).toHaveBeenCalledTimes(1);
+  });
+
   it("retries only the draft list in Polish after a committed deletion", async () => {
     await loadLanguage("pl");
     await i18n.changeLanguage("pl");

@@ -37,13 +37,13 @@ function useDraftVisit(id: number | null) {
   if (id === null) {
     return { kind: "new" } as const;
   }
-  if (draft.error || saved.error) {
+  if (draft.isLoadingError || saved.isLoadingError) {
     return { kind: "draftError" } as const;
   }
   if (!opened || (opened.classId !== null && !saved.data)) {
     return { kind: "loading" } as const;
   }
-  return { kind: "resume", record: opened, savedDraft: saved.data?.draft } as const;
+  return { kind: "resume", record: opened, savedDraft: saved.data?.draft, refreshFailed: saved.isRefetchError } as const;
 }
 
 export function useClassCreatorVisit(id: number | null, draft: number | null) {

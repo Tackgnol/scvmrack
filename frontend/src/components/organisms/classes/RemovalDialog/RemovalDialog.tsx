@@ -14,24 +14,24 @@ export function RemovalDialog({ target, onClose }: RemovalDialogProps) {
   const { showError } = useSnackbar();
   const discard = useDiscardClassDraft();
   const remove = useRemoveClass();
-  if (!target) {
-    return null;
-  }
   if (target.kind === "draft") {
+    const confirmDraft = async () => {
+      try {
+        const refreshed = discard.refreshFailed ? await discard.retryRefresh() : await discard.discard(target.id);
+        if (refreshed) {
+          onClose();
+        }
+      } catch (error) {
+        showError(getUserFacingApiErrorMessage(error, t, t("classes.discardFailed", "The draft wasn't discarded. Try again.")));
+      }
+    };
     return (
       <DiscardDraftDialog
         name={target.name}
         pending={discard.isPending}
         refreshFailed={discard.refreshFailed}
         onClose={onClose}
-        onConfirm={() => discard.mutate(target.id, {
-          onSuccess: (refreshed) => {
-            if (refreshed) {
-              onClose();
-            }
-          },
-          onError: (error) => showError(getUserFacingApiErrorMessage(error, t, t("classes.discardFailed", "The draft wasn't discarded. Try again."))),
-        })}
+        onConfirm={confirmDraft}
       />
     );
   }
@@ -43,7 +43,11 @@ export function RemovalDialog({ target, onClose }: RemovalDialogProps) {
     <MorkBorgModal
       role="alertdialog"
       open
-      onClose={onClose}
+      onClose={() => {
+        if (!remove.isPending) {
+          onClose();
+        }
+      }}
       title={t("classes.removeConfirm", "Remove this class?")}
       maxWidth="xs"
       actions={

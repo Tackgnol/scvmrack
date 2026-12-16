@@ -1390,7 +1390,7 @@
     "draftLoadNewerLoss": "Your edits here since the last save will be lost.",
     "draftKeepMine": "Keep mine",
     "draftKeepMineLoss": "This overwrites the newer draft from the other device.",
-    "draftDiscardConfirm": "Discard this unfinished draft?",
+    "classRefreshFailed": "Couldn't refresh the class. Your current edits are still open.",
     "draftDiscardLoss": "This unfinished draft will be permanently deleted.",
     "draftDiscardFailed": "The draft couldn't be discarded. Try again.",
     "untitled": "Untitled class",

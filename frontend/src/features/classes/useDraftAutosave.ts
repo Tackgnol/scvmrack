@@ -64,6 +64,7 @@ export function useDraftAutosave({ classId, draft, revision, initialDraft, repla
   const saving = useRef(false);
   const pendingWrite = useRef<Promise<PersistAttempt> | null>(null);
   const discarding = useRef(false);
+  const deferredSave = useRef(false);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const replaceDraftRef = useRef(replaceDraft);
   const conflict = useRef(false);
@@ -72,6 +73,7 @@ export function useDraftAutosave({ classId, draft, revision, initialDraft, repla
   // last editor revision the server holds; a re-render after a save must not write it again
   const savedRevision = useRef(0);
   const refusedRevision = useRef<number | null>(null);
+  const forcedRevision = useRef<number | null>(null);
 
   useEffect(() => {
     latest.current = { draft, revision };
@@ -82,19 +84,24 @@ export function useDraftAutosave({ classId, draft, revision, initialDraft, repla
   useEffect(() => {
     replaceDraftRef.current = replaceDraft;
   }, [replaceDraft]);
-  const persist = useCallback(async (force = false) => {
-    if (saving.current || discarding.current || latest.current.revision === 0 || conflict.current) {
+  const persist = useCallback(async () => {
+    if (discarding.current) {
+      deferredSave.current = true;
+      return;
+    }
+    if (saving.current || latest.current.revision === 0 || conflict.current) {
       return;
     }
     if (completedRevision.current !== null && latest.current.revision <= completedRevision.current) {
       return;
     }
-    if (!force && (latest.current.revision === savedRevision.current || latest.current.revision === refusedRevision.current)) {
+    if (latest.current.revision === savedRevision.current || latest.current.revision === refusedRevision.current) {
       return;
     }
     saving.current = true;
     setState("saving");
     const snapshot = latest.current;
+    const force = snapshot.revision === forcedRevision.current;
     const previous = recordRef.current;
     const write = requestPersist(previous, classId, snapshot.draft, force);
     pendingWrite.current = write;
@@ -112,6 +119,9 @@ export function useDraftAutosave({ classId, draft, revision, initialDraft, repla
     // A flush may settle after logout unmounts the editor. Its effects can no longer preserve the edit.
     if (!result.saved && previous) {
       writeDraftMirror(previous.id, previous.revision, latest.current.draft);
+    }
+    if (result.saved || isClientError(result.error)) {
+      forcedRevision.current = null;
     }
     if (!result.saved && isClientError(result.error)) {
       refusedRevision.current = snapshot.revision;
@@ -200,10 +210,12 @@ export function useDraftAutosave({ classId, draft, revision, initialDraft, repla
 
   const keepMine = useCallback(async () => {
     conflict.current = false;
-    await persist(true);
+    refusedRevision.current = null;
+    forcedRevision.current = latest.current.revision;
+    await persist();
   }, [persist]);
 
-  const discard = async () => {
+  const discard = async (onCommitted?: () => void) => {
     if (discarding.current) {
       return false;
     }
@@ -218,12 +230,18 @@ export function useDraftAutosave({ classId, draft, revision, initialDraft, repla
       if (conflict.current) {
         throw new Error("Resolve the draft conflict before discarding");
       }
-      const refreshed = await removal.mutateAsync(recordRef.current?.id);
-      completedRevision.current = latest.current.revision;
-      recordRef.current = null;
-      setRecord(null);
-      setState("idle");
-      return refreshed;
+      const commit = () => {
+        completedRevision.current = latest.current.revision;
+        recordRef.current = null;
+        setRecord(null);
+        setState("idle");
+        onCommitted?.();
+      };
+      if (!recordRef.current) {
+        commit();
+        return true;
+      }
+      return await removal.discard(recordRef.current.id, commit);
     } catch (error) {
       const current = recordRef.current;
       if (current && latest.current.revision > savedRevision.current) {
@@ -233,6 +251,10 @@ export function useDraftAutosave({ classId, draft, revision, initialDraft, repla
     } finally {
       discarding.current = false;
       setDiscardPending(false);
+      if (deferredSave.current) {
+        deferredSave.current = false;
+        void persist();
+      }
     }
   };
 
@@ -254,5 +276,11 @@ export function useDraftAutosave({ classId, draft, revision, initialDraft, repla
     setState("idle");
   }, [queryClient]);
 
-  return { state, record, persist, loadNewer, keepMine, discard, discardPending, refreshFailed: removal.refreshFailed, complete };
+  return {
+    state, record, persist, loadNewer, keepMine, discard, complete,
+    discardPending: discardPending || removal.isPending,
+    refreshFailed: removal.refreshFailed,
+    retryRefresh: removal.retryRefresh,
+    dismiss: removal.dismiss,
+  };
 }

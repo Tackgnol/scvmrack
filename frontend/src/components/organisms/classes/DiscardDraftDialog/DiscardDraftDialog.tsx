@@ -5,7 +5,7 @@ import type { DiscardDraftDialogProps } from "./DiscardDraftDialog.models";
 export function DiscardDraftDialog({ name, pending, refreshFailed, onClose, onConfirm }: DiscardDraftDialogProps) {
   const { t } = useTranslation();
   const close = () => {
-    if (!pending && !refreshFailed) {
+    if (!pending) {
       onClose();
     }
   };
@@ -19,11 +19,9 @@ export function DiscardDraftDialog({ name, pending, refreshFailed, onClose, onCo
       maxWidth="xs"
       actions={
         <>
-          {!refreshFailed && (
-            <ModalButton variant="secondary" disabled={pending} onClick={close}>
-              {t("actions.cancel", "Cancel")}
-            </ModalButton>
-          )}
+          <ModalButton variant="secondary" disabled={pending} onClick={close}>
+            {refreshFailed ? t("common.close") : t("actions.cancel", "Cancel")}
+          </ModalButton>
           <ModalButton variant={refreshFailed ? "secondary" : "danger"} disabled={pending} onClick={onConfirm}>
             {refreshFailed ? t("classes.refreshDrafts") : t("classes.discard", "Discard")}
           </ModalButton>

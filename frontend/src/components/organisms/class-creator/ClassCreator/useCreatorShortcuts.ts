@@ -7,10 +7,9 @@ type Creator = ReturnType<typeof useClassCreator>;
 
 /**
  * The creator's keyboard shortcuts: Escape closes the open card, Ctrl/Cmd+Z and +Y (or Shift+Z)
- * undo and redo outside text fields, and Alt+←/→ move between steps. One listener for the page's
- * lifetime; it reads the newest creator state through a ref.
+ * undo and redo outside text fields, and Alt+←/→ move between steps. Pause shortcuts during confirmation.
  */
-export function useCreatorShortcuts(creator: Creator) {
+export function useCreatorShortcuts(creator: Creator, dialogOpen: boolean) {
   const latest = useRef(creator);
   useEffect(() => {
     latest.current = creator;
@@ -18,6 +17,15 @@ export function useCreatorShortcuts(creator: Creator) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      const historyShortcut = (event.ctrlKey || event.metaKey) && (key === "z" || key === "y");
+      if (dialogOpen) {
+        // Chromium can undo a blurred field behind the dialog even after React clears it.
+        if (historyShortcut) {
+          event.preventDefault();
+        }
+        return;
+      }
       const current = latest.current;
       if (event.key === "Escape" && !isEditable(event.target)) {
         if (current.openAbility !== null) {
@@ -43,11 +51,9 @@ export function useCreatorShortcuts(creator: Creator) {
         }
         return;
       }
-      const key = event.key.toLowerCase();
-      const redo = key === "y" || (key === "z" && event.shiftKey);
-      const undo = key === "z" && !event.shiftKey;
+      const redo = key === "y" || event.shiftKey;
       // Inside a field the browser's own undo applies.
-      if (!(event.ctrlKey || event.metaKey) || (!undo && !redo) || isEditable(event.target)) {
+      if (!historyShortcut || isEditable(event.target)) {
         return;
       }
       event.preventDefault();
@@ -59,5 +65,5 @@ export function useCreatorShortcuts(creator: Creator) {
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });
-  }, []);
+  }, [dialogOpen]);
 }

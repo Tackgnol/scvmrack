@@ -67,9 +67,6 @@ RPG-422 ui-internals frontend/src/pages/ClassesPage.tsx useQuery@18ac5ad701b3
 RPG-422 ui-internals frontend/src/pages/ClassesPage.tsx useQuery@655b4f5ff97d
 RPG-422 ui-internals frontend/src/pages/ClassesPage.tsx useQueryClient@13ce40502515
 RPG-422 ui-upward frontend/src/components/organisms/CreationBanPanel/CreationBanPanel.tsx frontend/src/pages/gmPages.styles.ts#CardAction
-RPG-422 ui-upward frontend/src/components/organisms/class-creator/SavedClassCreator/SavedClassCreator.tsx frontend/src/pages/gmPages.styles.ts#CardAction
-RPG-422 ui-upward frontend/src/components/organisms/class-creator/SavedClassCreator/SavedClassCreator.tsx frontend/src/pages/gmPages.styles.ts#CenterRow
-RPG-422 ui-upward frontend/src/components/organisms/class-creator/SavedClassCreator/SavedClassCreator.tsx frontend/src/pages/gmPages.styles.ts#Spinner
 RPG-422 ui-upward frontend/src/components/organisms/classes/DraftCard/DraftCard.tsx frontend/src/pages/gmPages.styles.ts#Card
 RPG-422 ui-upward frontend/src/components/organisms/classes/DraftCard/DraftCard.tsx frontend/src/pages/gmPages.styles.ts#CardAction
 RPG-422 ui-upward frontend/src/components/organisms/classes/DraftCard/DraftCard.tsx frontend/src/pages/gmPages.styles.ts#CardName

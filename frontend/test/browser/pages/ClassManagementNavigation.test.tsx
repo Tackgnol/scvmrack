@@ -271,6 +271,16 @@ it('discards the saved-class prompt without refetching unrelated data or reopeni
   expect(client.getQueryData(classKeys.draft(24))).toBeUndefined();
   expect(client.getQueryState(classKeys.creationBan())?.isInvalidated).toBe(false);
   expect(localStorage.getItem('scvmrack-class-draft-unsaved-v1:24')).toBeNull();
+  const next = { ...record, id: 25, draft: { ...draft, name: { en: 'Ink Keeper II', pl: '' } } };
+  vi.mocked(createClassDraft).mockResolvedValue(next);
+  vi.mocked(listClassDrafts).mockResolvedValue([next]);
+  const name = page.getByRole('textbox', { name: 'Class name', exact: true });
+  await userEvent.fill(name, 'Ink Keeper II');
+  await expect.element(page.getByText(/^Draft saved ·/)).toBeVisible();
+  await client.refetchQueries({ queryKey: classKeys.drafts(), exact: true });
+  await userEvent.fill(page.getByRole('textbox', { name: 'Description', exact: true }), 'Still here');
+  await expect.element(name).toHaveValue('Ink Keeper II');
+  await expect.element(page.getByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
 });
 
 it('does not redirect a different draft visit when the prior delete finishes', async () => {
@@ -290,4 +300,55 @@ it('does not redirect a different draft visit when the prior delete finishes', a
   await expect.poll(() => client.isMutating()).toBe(0);
   expect(router.state.location.pathname).toBe('/gm/classes/draft/15');
   expect(getClassDraft).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the resumed editor and its undo history through a failed class refetch and recovery', async () => {
+  const draft = { ...blankDraft(), name: { en: 'Ember', pl: '' } };
+  const record = { id: 14, classId: 7, draft, revision: 1, updatedAt: '2026-10-23T12:00:00Z', expiresAt: '2027-01-21T12:00:00Z' };
+  vi.mocked(getClassDraft).mockResolvedValue(record);
+  vi.mocked(getClass).mockResolvedValue({ id: 7, version: 1, status: 'active', playingCount: 1, takenDownAt: null, takedownReason: null, draft });
+  vi.mocked(updateClassDraft).mockImplementation(async input => ({ ...record, draft: input.draft, revision: input.revision + 1 }));
+  const { client } = await openManagement('/gm/classes/draft/14');
+  const name = page.getByRole('textbox', { name: 'Class name', exact: true });
+  await userEvent.fill(name, 'Ember II');
+  await expect.poll(() => updateClassDraft).toHaveBeenCalledTimes(1);
+  vi.mocked(getClass).mockRejectedValueOnce(new Error('offline'));
+  const detail = { queryKey: classKeys.one(7), exact: true };
+  await client.refetchQueries(detail);
+  await expect.element(page.getByText("Couldn't refresh the class. Your current edits are still open.")).toBeVisible();
+  await expect.element(name).toHaveValue('Ember II');
+  await client.refetchQueries(detail);
+  await expect.element(page.getByText("Couldn't refresh the class. Your current edits are still open.")).not.toBeInTheDocument();
+  await userEvent.click(page.getByRole('button', { name: /Undo/ }));
+  await expect.element(name).toHaveValue('Ember');
+  await expect.poll(() => updateClassDraft).toHaveBeenLastCalledWith(expect.objectContaining({ revision: 2, force: false }));
+});
+
+it.each(['refresh', 'close'])('clears history as soon as discard commits, then allows %s after refresh fails', async action => {
+  const draft = { ...blankDraft(), name: { en: 'Ash', pl: '' } };
+  const record = { id: 14, classId: null, draft, revision: 1, updatedAt: '2026-10-23T12:00:00Z', expiresAt: '2027-01-21T12:00:00Z' };
+  vi.mocked(getClassDraft).mockResolvedValue(record);
+  vi.mocked(updateClassDraft).mockResolvedValue({ ...record, revision: 2 });
+  vi.mocked(deleteClassDraft).mockResolvedValue(undefined);
+  const { router, client } = await openManagement('/gm/classes/draft/14');
+  const name = page.getByRole('textbox', { name: 'Class name', exact: true });
+  await userEvent.fill(name, 'Ash II');
+  const input = name.element();
+  vi.spyOn(client, 'invalidateQueries').mockRejectedValueOnce(new Error('offline'));
+  await userEvent.click(page.getByRole('button', { name: 'Discard', exact: true }));
+  const dialog = page.getByRole('alertdialog');
+  await userEvent.click(dialog.getByRole('button', { name: 'Discard', exact: true }));
+  const refresh = dialog.getByRole('button', { name: 'Refresh drafts' });
+  await expect.element(refresh).toBeVisible();
+  await expect.element(input).toHaveValue('');
+  await userEvent.keyboard('{Control>}z{/Control}');
+  await expect.element(input).toHaveValue('');
+  if (action === 'refresh') {
+    await userEvent.click(refresh);
+  } else {
+    await userEvent.click(dialog.getByRole('button', { name: 'Close', exact: true }));
+  }
+  await expect.poll(() => router.state.location.pathname).toBe('/gm/classes');
+  expect(deleteClassDraft).toHaveBeenCalledExactlyOnceWith(14);
+  expect(createClassDraft).not.toHaveBeenCalled();
 });

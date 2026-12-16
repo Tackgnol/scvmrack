@@ -23,13 +23,16 @@ export function ClassCreatorVisit({ id, draft, onSaved, onDiscarded }: ClassCrea
       return <Alert severity="warning">{t("creator.creationBanned", "You cannot create new Custom Classes while a moderation restriction is active. Your existing classes remain available.")}</Alert>;
     case "resume":
       return (
-        <ClassCreator
-          classId={visit.record.classId}
-          initialDraft={visit.savedDraft ?? visit.record.draft}
-          initialDraftRecord={visit.record}
-          onSaved={onSaved}
-          onDiscarded={onDiscarded}
-        />
+        <>
+          {visit.refreshFailed && <Alert severity="warning">{t("creator.classRefreshFailed")}</Alert>}
+          <ClassCreator
+            classId={visit.record.classId}
+            initialDraft={visit.savedDraft ?? visit.record.draft}
+            initialDraftRecord={visit.record}
+            onSaved={onSaved}
+            onDiscarded={onDiscarded}
+          />
+        </>
       );
     case "edit":
       return <SavedClassCreator classId={visit.id} onSaved={onSaved} />;

@@ -228,10 +228,9 @@ export function useClassCreator(
     }),
   });
 
-  const discard = async () => {
-    const refreshed = await autosave.discard();
-    if (!mounted.current || !refreshed) {
-      return false;
+  const resetAfterDiscard = () => {
+    if (!mounted.current) {
+      return;
     }
     const resetDraft = classId === null ? blankDraft() : initialDraft;
     replaceDraft(resetDraft);
@@ -247,7 +246,6 @@ export function useClassCreator(
     setOpenItem(null);
     setSavedRevision(null);
     testRoll.reset();
-    return true;
   };
 
   return {
@@ -289,7 +287,11 @@ export function useClassCreator(
     openItem,
     setOpenItem,
     jump,
-    draftAutosave: { ...autosave, discard },
+    draftAutosave: {
+      ...autosave,
+      discard: async () => await autosave.discard(resetAfterDiscard) && mounted.current,
+      retryRefresh: async () => await autosave.retryRefresh() && mounted.current,
+    },
     /** The draft opened with an edit that was not saved before the session ended. */
     restoredUnsavedChanges: keptEdit !== null,
     /** Steps by `delta` (−1 back, +1 next) when there is one that way. */

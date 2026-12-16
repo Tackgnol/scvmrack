@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { getApiErrorCode, getApiErrorStatus } from "@/utils/errorUtils";
 import { classKeys, deleteClassDraft, type StoredClassDraft } from "@/api/classes";
 import { clearDraftMirror } from "./internal/draftMirror";
 
@@ -13,7 +13,13 @@ export async function forgetDraft(client: QueryClient, id: number) {
 }
 
 export async function deleteDraft(client: QueryClient, id: number) {
-  await deleteClassDraft(id);
+  try {
+    await deleteClassDraft(id);
+  } catch (error) {
+    if (getApiErrorStatus(error) !== 404 || getApiErrorCode(error) !== "DRAFT_NOT_FOUND") {
+      throw error;
+    }
+  }
   await forgetDraft(client, id);
 }
 
@@ -21,26 +27,33 @@ export function refreshDrafts(client: QueryClient) {
   return client.invalidateQueries(list, { throwOnError: true });
 }
 
+type DiscardAction = { id: number; onCommitted?: () => void } | "refresh";
+
 /** Once DELETE commits, a failed list refresh must never repeat the deletion. */
 export function useDiscardClassDraft() {
   const client = useQueryClient();
-  const [refreshFailed, setRefreshFailed] = useState(false);
   const mutation = useMutation({
     retry: false,
     networkMode: "always",
-    mutationFn: async (id: number | undefined) => {
-      if (id !== undefined && !refreshFailed) {
-        await deleteDraft(client, id);
+    mutationFn: async (action: DiscardAction) => {
+      if (action !== "refresh") {
+        await deleteDraft(client, action.id);
+        action.onCommitted?.();
       }
       try {
         await refreshDrafts(client);
-        setRefreshFailed(false);
         return true;
       } catch {
-        setRefreshFailed(true);
         return false;
       }
     },
   });
-  return { ...mutation, refreshFailed };
+  return {
+    discard: (id: number, onCommitted?: () => void) => mutation.mutateAsync({ id, onCommitted }),
+    retryRefresh: () => mutation.mutateAsync("refresh"),
+    dismiss: mutation.reset,
+    refreshFailed: mutation.data === false || (mutation.isPending && mutation.variables === "refresh"),
+    isPending: mutation.isPending,
+    error: mutation.error,
+  };
 }
