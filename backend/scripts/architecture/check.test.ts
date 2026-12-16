@@ -311,6 +311,25 @@ test('class fields and static blocks do not contribute implicit functions', () =
   );
 });
 
+test('multiline binding and call IDs survive LF and CRLF checkouts', () => {
+  const page = [
+    "import {useDraft} from '~/hooks/useDraft'",
+    'const {',
+    '  draft,',
+    '  update,',
+    '} = useDraft({',
+    '  id: 1,',
+    '})',
+  ];
+  const sites = (eol: string) => fixture({
+    [frontend + 'hooks/useDraft.ts']: 'export function useDraft() {}',
+    [frontend + 'pages/Edit.tsx']: page.join(eol),
+  }).findings.map(identity);
+  const lf = sites('\n');
+  assert.ok(lf.some((site) => site.includes('useDraft@')));
+  assert.deepEqual(sites('\r\n'), lf);
+});
+
 test('a removed page import cannot pay for a loader or a component bypass', () => {
   const features = { [frontend + 'hooks/auth.ts']: 'export function useAuth() {}' };
   const existing = fixture({
