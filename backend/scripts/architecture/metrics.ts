@@ -1,11 +1,10 @@
-import { Linter } from 'eslint';
+import { Linter, type Rule } from 'eslint';
+import { builtinRules } from 'eslint/use-at-your-own-risk';
 import parser from '@typescript-eslint/parser';
-import ts from 'typescript';
+import type { FileCoverageData, Location, Range } from 'istanbul-lib-coverage';
 
-export type Point = { line: number; column: number };
-export type Span = { start: Point; end: Point };
-export type Measured = Span & { name: string; cc: number };
-export type Hits = Map<string, boolean>;
+type Measured = Range & { name: string; cc: number };
+type Statements = Pick<FileCoverageData, 'statementMap' | 's'>;
 
 export function crap(cc: number, covered: number, total: number) {
   if (!Number.isInteger(covered) || !Number.isInteger(total) || total < 1 || covered < 0 || covered > total) {
@@ -14,148 +13,77 @@ export function crap(cc: number, covered: number, total: number) {
   return Number((cc + cc ** 2 * (1 - covered / total) ** 3).toFixed(3));
 }
 
-function label(node: ts.FunctionLikeDeclaration) {
+function label(node: Rule.Node) {
   const parent = node.parent;
-  const name =
-    node.name ??
-    (ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)
-      ? parent.name
-      : undefined);
-  return name && ts.isIdentifier(name)
-    ? name.text
-    : ts.isConstructorDeclaration(node)
-      ? 'constructor'
-      : '<anonymous>';
+  if ('id' in node && node.id?.type === 'Identifier') {
+    return node.id.name;
+  }
+  const name = parent?.type === 'VariableDeclarator' ? parent.id : parent && 'key' in parent && parent.key;
+  return name && name.type === 'Identifier' ? name.name : '<anonymous>';
 }
 
 const linter = new Linter();
+const position = (a: Location, b: Location) => a.line - b.line || a.column - b.column;
 
-export function complexity(file: string, text: string): Measured[] {
-  const messages = linter.verify(
+export function complexity(file: string, text: string) {
+  const functions: Measured[] = [];
+  const classic = builtinRules.get('complexity')!;
+  // Capture the built-in rule's numeric result before ESLint formats its diagnostic.
+  const measure: Rule.RuleModule = {
+    meta: classic.meta,
+    create(context) {
+      let cc: number;
+      const report = ({ data }: Rule.ReportDescriptor) => {
+        cc = Number(data?.complexity);
+      };
+      const listeners = classic.create(Object.create(context, { report: { value: report } }));
+      return {
+        ...listeners,
+        onCodePathEnd(path, node) {
+          cc = 0;
+          listeners.onCodePathEnd!(path, node);
+          if (path.origin === 'function') {
+            if (!node.loc || !Number.isInteger(cc) || cc < 1) {
+              throw new Error('Missing ESLint complexity data');
+            }
+            functions.push({ name: label(node), start: node.loc.start, end: node.loc.end, cc });
+          }
+        },
+      };
+    },
+  };
+  const errors = linter.verify(
     text,
     {
       files: ['**/*.{ts,tsx,mts,cts,js,jsx}'],
       languageOptions: { parser },
-      rules: { complexity: ['error', { max: 0, variant: 'classic' }] },
+      plugins: { metrics: { rules: { measure } } },
+      rules: { 'metrics/measure': ['error', { max: 0, variant: 'classic' }] },
     },
     { filename: file, allowInlineConfig: false }
   );
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-  const functions: ts.FunctionLikeDeclaration[] = [];
-  function visit(node: ts.Node) {
-    if (ts.isFunctionLike(node) && 'body' in node && node.body) {
-      functions.push(node as ts.FunctionLikeDeclaration);
-    }
-    ts.forEachChild(node, visit);
+  if (errors.length) {
+    throw new Error('ESLint could not measure ' + file + ' at line ' + errors[0].line);
   }
-  visit(source);
-  const measured = new Map<ts.FunctionLikeDeclaration, number>();
-  for (const msg of messages) {
-    if (/^Class (field initializer|static block) /.test(msg.message)) {
-      continue;
-    }
-    const match = / has a complexity of (\d+)\. Maximum allowed is 0\.$/.exec(msg.message);
-    if (!match || msg.ruleId !== 'complexity') {
-      throw new Error('Cannot measure ' + file + ' at line ' + msg.line);
-    }
-    // ESLint points to the arrow or method key. The innermost matching TS range owns that diagnostic.
-    const pos = source.getPositionOfLineAndCharacter(msg.line - 1, msg.column - 1);
-    const fn = functions.findLast((node) => {
-      const parent = node.parent;
-      const start =
-        (ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)) && parent.initializer === node
-          ? parent.getStart(source)
-          : node.getStart(source);
-      return start <= pos && pos < node.end;
-    });
-    if (!fn || measured.has(fn)) {
-      throw new Error('Ambiguous function in ' + file + ' at line ' + msg.line);
-    }
-    measured.set(fn, Number(match[1]));
-  }
-  return functions.map((fn) => {
-    const cc = measured.get(fn);
-    if (!cc) {
-      throw new Error('Missing complexity in ' + file + ' at offset ' + fn.pos);
-    }
-    const point = (pos: number) => {
-      const { line, character } = source.getLineAndCharacterOfPosition(pos);
-      return { line: line + 1, column: character };
-    };
-    return { name: label(fn), start: point(fn.getStart(source)), end: point(fn.end), cc };
-  });
+  return functions.sort((a, b) => position(a.start, b.start) || position(b.end, a.end));
 }
 
-export type IstanbulFile = {
-  statementMap: Record<string, { start: Point; end: { line: number; column: number | null } }>;
-  s: Record<string, number>;
-};
-
-function position(a: Point, b: Point) {
-  return a.line - b.line || a.column - b.column;
-}
-
-// Statement IDs are local to the instrumented build. Join only by original source coordinates.
-export function mergeHits(sources: IstanbulFile[], text: string): Hits | undefined {
-  const lines = text.split(/\r?\n/);
-  const hits: Hits = new Map();
-  const valid = (p: Point) =>
-    p &&
-    Number.isInteger(p.line) &&
-    p.line > 0 &&
-    p.line <= lines.length &&
-    Number.isInteger(p.column) &&
-    p.column >= 0 &&
-    p.column <= lines[p.line - 1].length;
-  for (const source of sources) {
-    if (!source?.statementMap || !source.s) {
-      return;
-    }
-    for (const [id, span] of Object.entries(source.statementMap)) {
-      const count = source.s[id];
-      if (!span?.end || !valid(span.start) || !Number.isInteger(count) || count < 0) {
-        return;
-      }
-      // Istanbul serializes an open-ended source-map range as a null end column.
-      const end = {
-        line: span.end.line,
-        column: span.end.column === null ? lines[span.end.line - 1]?.length : span.end.column,
-      };
-      if (!valid(end) || position(span.start, end) > 0) {
-        return;
-      }
-      const key = [span.start.line, span.start.column, end.line, end.column].join(':');
-      hits.set(key, !!hits.get(key) || count > 0);
-    }
-  }
-  return hits;
-}
-
-export function score(functions: Measured[], hits: Hits | undefined, lineMap: boolean) {
+export function score(functions: Measured[], file: Statements | undefined, lineMap: boolean) {
   const counts = functions.map(() => ({ covered: 0, total: 0 }));
-  for (const [key, hit] of hits ?? []) {
-    const [line, column] = key.split(':').map(Number);
-    const point = { line, column };
+  for (const [id, { start }] of Object.entries(file?.statementMap ?? {})) {
     const owners = functions.filter((fn) =>
       lineMap
-        ? fn.start.line <= line && line <= fn.end.line
-        : position(fn.start, point) <= 0 && position(point, fn.end) < 0
+        ? fn.start.line <= start.line && start.line <= fn.end.line
+        : position(fn.start, start) <= 0 && position(start, fn.end) < 0
     );
     const inner = owners.at(-1);
-    if (!inner) {
-      continue;
-    }
-    if (
-      lineMap &&
-      owners.some(
-        (fn) => fn !== inner && (position(fn.start, inner.start) > 0 || position(fn.end, inner.end) < 0)
-      )
-    ) {
+    // Mapped c8 lines shared by sibling functions have no unique owner.
+    if (!inner || (lineMap && owners.some((fn) => position(fn.end, inner.end) < 0))) {
       continue;
     }
     const count = counts[functions.indexOf(inner)];
     count.total++;
-    if (hit) {
+    if (file!.s[id] > 0) {
       count.covered++;
     }
   }

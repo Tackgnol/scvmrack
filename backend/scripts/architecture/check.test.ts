@@ -4,8 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { compare, identity } from './check.ts';
-import { complexity, crap, mergeHits, score } from './metrics.ts';
-import { status, suites } from './evidence.ts';
+import { complexity, crap, score } from './metrics.ts';
 import { scan } from './graph.ts';
 import { inspect, type Finding } from './policy.ts';
 
@@ -279,69 +278,37 @@ test('classic complexity separates callbacks, default arguments and switch cases
   assert.equal(score(functions, undefined, false)[0].crap, null);
 });
 
-test('unit and browser statements merge by original range and nested hits stay local', () => {
-  const text = 'function outer() {\n  const cb = () => 42;\n  return cb();\n}';
+test('nested statements belong to the callback and ambiguous c8 lines stay unknown', () => {
+  const text =
+    'const a = () => 1; const b = () => 2;\nfunction c() {\n  const cb = () => 42;\n  return cb();\n}';
   const span = (line: number, column: number) => ({
     start: { line, column },
     end: { line, column: column + 1 },
   });
-  const a = span(2, 2),
-    b = span(2, 19),
-    c = span(3, 2);
-  const hits = mergeHits(
-    [
-      { statementMap: { 1: a, 2: b, 3: c }, s: { 1: 1, 2: 0, 3: 0 } },
-      { statementMap: { 7: a, 6: b, 1: c }, s: { 7: 2, 6: 0, 1: 1 } },
-    ],
-    text
-  );
-  const result = score(complexity('frontend/src/test.ts', text), hits, false);
-  assert.deepEqual(
-    result.map((f) => f.coverage),
-    [
-      { covered: 2, total: 2 },
-      { covered: 0, total: 1 },
-    ]
-  );
-  assert.equal(mergeHits([{ statementMap: { 1: span(88, 1) }, s: { 1: 1 } }], text), undefined);
-  assert.equal(mergeHits([{ statementMap: { 1: a }, s: {} }], text), undefined);
-  const open = { start: { line: 2, column: 2 }, end: { line: 2, column: null } };
-  const closed = { start: open.start, end: { line: 2, column: text.split('\n')[1].length } };
-  const merged = mergeHits(
-    [
-      { statementMap: { 1: open }, s: { 1: 0 } },
-      { statementMap: { 2: closed }, s: { 2: 1 } },
-    ],
-    text
-  );
-  assert.deepEqual([...merged!.values()], [true]);
-});
-
-test('mapped backend lines cannot award a hit to two sibling functions', () => {
-  const text = 'const a = () => 1; const b = () => 2;\nfunction c() {\n  return 3;\n}';
   const functions = complexity('backend/src/other.ts', text);
-  const hits = new Map([
-    ['1:0:1:37', true],
-    ['3:0:3:11', false],
-  ]);
+  const hits = { statementMap: { 1: span(1, 0), 2: span(3, 19), 3: span(4, 2) }, s: { 1: 1, 2: 0, 3: 1 } };
   assert.deepEqual(
     score(functions, hits, true).map((f) => f.crap),
-    [null, null, 2]
+    [null, null, 1, 2]
+  );
+  assert.deepEqual(
+    score(functions, hits, false).map((f) => f.crap),
+    [null, null, 1, 2]
   );
 });
 
-test('only matching successful suite output is eligible for the report', () => {
-  const now = { commit: 'a', fingerprint: 'b' };
-  const suite = suites[0];
-  const run = { ...now, outcomes: { 'backend-unit': { passed: true, hash: 'c' } } };
-  assert.equal(status(undefined, now, suite), 'not-run');
-  assert.equal(status(run, now, suite), 'missing');
-  assert.equal(status(run, now, suite, 'wrong'), 'mismatched');
-  assert.equal(status(run, { ...now, commit: 'other' }, suite, 'c'), 'stale');
-  assert.equal(status(run, { ...now, fingerprint: 'other' }, suite, 'c'), 'stale');
-  assert.equal(status(run, now, suite, 'c'), 'passed');
-  run.outcomes['backend-unit'].passed = false;
-  assert.equal(status(run, now, suite, 'c'), 'failed');
+test('class fields and static blocks do not contribute implicit functions', () => {
+  const functions = complexity(
+    'frontend/src/methods.ts',
+    'class A { static { if (x) { f(); } } field = () => x?.y ?? 0; run() { return this.field(); } }'
+  );
+  assert.deepEqual(
+    functions.map((f) => [f.name, f.cc]),
+    [
+      ['field', 3],
+      ['run', 1],
+    ]
+  );
 });
 
 test('a removed page import cannot pay for a loader or a component bypass', () => {

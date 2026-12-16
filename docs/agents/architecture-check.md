@@ -14,32 +14,20 @@ The first command prints counts and cycle members. It exits zero when every curr
 
 The pull request, `dev` and `master` validation workflows run `check:architecture` and `test:architecture` immediately after the backend dependency install. The unit step stops on a boundary violation, an invalid approval, stale debt or a failed fixture. There is no complexity or CRAP gate. Security scans, suite dependencies and deploy conditions are unchanged.
 
-Run the following from the repository root with both apps' development dependencies installed. No application build is needed.
+Install development dependencies for both apps. Run these commands from the repository root on the revision you want to measure.
 
 ```sh
-npm --prefix backend run coverage:architecture
-npm --prefix backend run report:architecture
+npm --prefix backend run test:coverage && npm --prefix backend run report:architecture
 ```
 
-The first command runs backend unit tests under c8, then frontend unit tests and Chromium under Istanbul. It attempts all suites and exits nonzero if any suite fails or produces no fresh coverage. After interruption or failure, `npm --prefix backend run coverage:architecture -- --resume` reuses only successful outputs with matching commit, input fingerprint and file hash.
+The existing coverage command runs backend unit tests under c8, then frontend unit and browser tests under Istanbul. The browser defaults to Chromium. The command clears the previous merged JSON first and stops on a failed suite. The shared merge step uses `istanbul-lib-coverage` and writes HTML, text, LCOV and JSON. Run the entire chain after changing revisions or editing sources. The report requires `backend/coverage/coverage-final.json` and trusts the operator to have collected it on this checkout. Running the merge step alone cannot establish that the suites passed.
 
-The second command writes `backend/reports/architecture.json`. Run it independently for a static report or to inspect an incomplete run. A failed suite for the current inputs is recorded in the JSON and returns a nonzero exit code. Missing, stale, invalid or mismatched coverage leaves affected metrics unknown. A frontend file needs maps from both suites. Neither old coverage files on their own nor the absence of a coverage run can establish a passing test result.
+The report writes `backend/reports/architecture.json`. To compare two clean revisions, save each JSON and diff the `totals`, `directories`, `cycles` and `boundaries` fields. Check tool versions and unknown counts first. Keep generated coverage and logs out of version control.
 
-To compare revisions, save the first report outside the checkout. Collect and report again on the second revision using the same tooling and suites.
-
-```sh
-npm --prefix backend run report:architecture -- --compare ../previous-architecture.json
-```
-
-Paths passed to `--compare` are relative to the repository root or absolute. Check `tools`, `scope`, `suites` and the number of unknown results before interpreting differences. The comparison omits the CRAP threshold delta for different tools, scope or unsuccessful suites. Only share the generated report. Raw coverage, local test logs and collection receipts stay out of version control.
-
-### Reading the JSON
-
-- `commit` is the checkout HEAD. The fingerprint covers app sources, tests, package manifests, lockfiles and test configuration. Use a clean checkout when publishing a comparison.
-- `directories` counts distinct importer and target file pairs per directory pair, separating type-only and runtime dependencies. `cycles` lists runtime components. `boundaries` identifies the rule, file, line, dependency or call fingerprint, remediation and any associated ticket. `kind` separates debt, approved deviations and new violations.
-- `files` includes per-function name, range, cyclomatic complexity, coverage and CRAP. Lines start at one and columns at zero. ESLint classic complexity scores nested functions and callbacks independently. Implicit class initializers and static blocks are excluded.
-- Frontend statements are merged by original start and end coordinates, counting a hit in either suite once. The innermost function containing the statement start receives it. Backend c8 reports mapped line ranges. The innermost function owns a line unless sibling ranges make attribution ambiguous. These estimates measure statements or lines. Branch coverage is a separate metric.
-- CRAP uses `CC + CC² × (1 − covered / total)³`, rounded to three decimals. No usable points means `null`. The counts above CC 10 and CRAP 30 are review aids. Check totals for unknowns and individual file mappings when comparing revisions.
+- Directory edges count distinct file pairs, separated by runtime and type imports. Each boundary finding includes the rule, file, line, import or call identifier, remediation and any associated ticket.
+- ESLint's classic complexity rule scores each function and callback separately. The adapter reads the rule's numeric result through ESLint's internal rule API. Run the fixtures after upgrading ESLint. If a file cannot be measured, the report marks it `unmeasured`, finishes the other files and exits nonzero.
+- Istanbul merges statements by source range. A hit in either frontend suite counts once. The innermost function owns each statement start or mapped backend line. Lines shared by sibling functions are skipped. These are statement and line measures, not branch coverage.
+- CRAP uses `CC + CC² × (1 − covered / total)³`. Missing or out-of-range data and functions with no usable points score `null`. The report counts CC above 10 and CRAP above 30 for review.
 
 ## Reading the result
 

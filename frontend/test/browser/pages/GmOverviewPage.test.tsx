@@ -64,9 +64,13 @@ describe('GmOverviewPage', () => {
     partyList();
     createParty();
   });
-  afterEach(() => vi.clearAllMocks());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.clearAllMocks();
+  });
 
   it('shows a locked GM overview that returns from Logto to this tab', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'https://api.example.test');
     mockedUseAuth.mockReturnValue({ isAuthenticated: false, isGuest: false, isLoading: false } as never);
     await renderPage();
 
@@ -81,7 +85,7 @@ describe('GmOverviewPage', () => {
     await expect.element(preview).toHaveAttribute('aria-hidden', 'true');
     expect((preview.element() as HTMLElement | null)?.inert).toBe(true);
     expect(preview.element()?.querySelector('form')).not.toBeNull();
-    const loginHref = `${import.meta.env.VITE_BACKEND_URL || ''}/api/auth/oauth2/login/logto?returnTo=%2Fgm`;
+    const loginHref = 'https://api.example.test/api/auth/oauth2/login/logto?returnTo=%2Fgm';
     await expect
       .element(page.getByRole('link', { name: 'Sign up' }))
       .toHaveAttribute('href', loginHref);

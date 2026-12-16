@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import type { FileCoverageData } from 'istanbul-lib-coverage';
 import { check } from './check.ts';
 import { scan, type Graph } from './graph.ts';
-import { complexity, mergeHits, score, type IstanbulFile } from './metrics.ts';
-import { evidence, receipt, reports, root, snapshot, status, suites, type Receipt } from './evidence.ts';
+import { complexity, score } from './metrics.ts';
 
 function directoryGraph(graph: Graph) {
   const edges = new Map<string, Set<string>>();
@@ -27,135 +29,83 @@ function directoryGraph(graph: Graph) {
   });
 }
 
-function collect() {
-  const current = snapshot();
-  const graph = scan(root);
-  const boundaries = check(root, graph);
-  const run: Receipt | undefined = fs.existsSync(receipt)
-    ? JSON.parse(fs.readFileSync(receipt, 'utf8'))
-    : undefined;
-  const coverage = suites.map((suite) => {
-    const data = run ? evidence(suite) : undefined;
-    const state = status(run, current, suite, data?.hash);
-    const entries = new Map<string, IstanbulFile>();
-    if (state === 'passed' && data) {
-      const files: Record<string, IstanbulFile> = JSON.parse(data.bytes.toString('utf8'));
-      for (const [name, file] of Object.entries(files)) {
-        const key = path.relative(root, path.resolve(root, suite.app, name)).replaceAll('\\', '/');
-        if (key.startsWith(suite.app + '/src/') && graph.has(key)) {
-          entries.set(key, file);
-        }
-      }
-    }
-    return { id: suite.id, state, app: suite.app, entries };
-  });
-
-  const files = [...graph.keys()].sort().map((file) => {
-    const text = fs.readFileSync(path.join(root, file), 'utf8');
-    const required = coverage.filter((item) => file.startsWith(item.app + '/'));
-    const maps = required.flatMap((item) => item.entries.get(file) ?? []);
-    const complete = maps.length === required.length;
-    const hits = complete ? mergeHits(maps, text) : undefined;
-    const functions = score(complexity(file, text), hits, file.startsWith('backend/'));
-    return {
-      file,
-      mapping: !complete ? 'incomplete' : !hits ? 'mismatched' : !hits.size ? 'empty' : 'mapped',
-      functions,
-    };
-  });
-
-  const functions = files.flatMap((item) => item.functions);
-  const known = functions.filter((fn) => fn.crap !== null);
-  const require = createRequire(import.meta.url);
-  const version = (file: string) => {
-    try {
-      return require(file).version as string;
-    } catch {
-      return null;
-    }
-  };
-  const totals = {
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+const backend = createRequire(import.meta.url);
+const frontend = createRequire(path.join(root, 'frontend/package.json'));
+const input = path.join(root, 'backend/coverage/coverage-final.json');
+if (!fs.existsSync(input)) {
+  throw new Error('Missing merged coverage. Run npm --prefix backend run test:coverage first.');
+}
+const coverage: Record<string, FileCoverageData> = JSON.parse(fs.readFileSync(input, 'utf8'));
+const byPath = new Map(Object.entries(coverage).map(([file, data]) => [path.normalize(file), data]));
+const graph = scan(root);
+const boundaries = check(root, graph);
+const files = [...graph.keys()].sort().map((file) => {
+  const full = path.join(root, file);
+  const text = fs.readFileSync(full, 'utf8');
+  const data = byPath.get(full);
+  const lines = text.split(/\r?\n/);
+  const valid =
+    data?.statementMap &&
+    Object.entries(data.statementMap).every(
+      ([id, { start, end }]) =>
+        Number.isInteger(data.s?.[id]) &&
+        data.s[id] >= 0 &&
+        start.column >= 0 &&
+        start.column <= lines[start.line - 1]?.length &&
+        (end.column ?? 0) <= lines[end.line - 1]?.length
+    );
+  try {
+    const functions = score(complexity(file, text), valid ? data : undefined, file.startsWith('backend/'));
+    return { file, mapping: valid ? 'mapped' : data ? 'mismatched' : 'missing', functions };
+  } catch (error) {
+    console.warn('Could not measure complexity in ' + file, error instanceof Error ? error.message : error);
+    return { file, mapping: 'unmeasured', functions: [] };
+  }
+});
+const functions = files.flatMap((item) => item.functions);
+const known = functions.filter((fn) => fn.crap !== null);
+const report = {
+  commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
+  tools: {
+    node: process.version,
+    typescript: backend('typescript/package.json').version,
+    eslint: backend('eslint/package.json').version,
+    parser: backend('@typescript-eslint/parser/package.json').version,
+    c8: backend('c8/package.json').version,
+    istanbul: backend('istanbul-lib-coverage/package.json').version,
+    vitest: frontend('vitest/package.json').version,
+  },
+  scope: {
+    coverage:
+      'test:coverage merged backend c8 and frontend unit and browser statements. Innermost function owns each start. Ambiguous sibling lines are skipped.',
+    excluded: ['*.d.ts', 'frontend/src/api/schema.ts', 'implicit class initializers and static blocks'],
+    coverageExcluded: ['frontend/src/main.tsx', 'integration, protocol and e2e suites'],
+  },
+  totals: {
     modules: graph.size,
     cycles: boundaries.groups.length,
     debt: boundaries.matches.filter((item) => item.kind === 'debt').length,
     approved: boundaries.deviations,
-    new: boundaries.matches.filter((item) => item.kind === 'new').length,
     staleDebt: boundaries.staleDebt,
     staleApprovals: boundaries.staleApprovals,
+    new: boundaries.matches.filter((item) => item.kind === 'new').length,
+    unmeasuredFiles: files.filter((item) => item.mapping === 'unmeasured').length,
     functions: functions.length,
     knownCrap: known.length,
     unknownCrap: functions.length - known.length,
     ccOver10: functions.filter((fn) => fn.cc > 10).length,
     crapOver30: known.length ? known.filter((fn) => fn.crap! > 30).length : null,
-  };
-  return {
-    format: 1,
-    ...current,
-    tools: {
-      node: process.version,
-      eslint: version('eslint/package.json'),
-      parser: version('@typescript-eslint/parser/package.json'),
-      typescript: version('typescript/package.json'),
-      c8: version('c8/package.json'),
-      vitest: version('../../../frontend/node_modules/vitest/package.json'),
-      istanbul: version('../../../frontend/node_modules/@vitest/coverage-istanbul/package.json'),
-    },
-    scope: {
-      source: ['backend/src', 'frontend/src'],
-      excluded: ['*.d.ts', 'frontend/src/api/schema.ts', 'implicit class initializers and static blocks'],
-      coverageExcluded: ['frontend/src/main.tsx', 'integration, protocol and e2e suites'],
-      complexity: 'ESLint classic, nested functions and callbacks scored independently',
-      coverage:
-        'Original statement ranges, OR by exact range across frontend suites. Innermost function owns each start. Mapped c8 lines use the innermost unambiguous owner.',
-      formula: 'CC + CC^2 * (1 - covered / total)^3',
-    },
-    suites: coverage.map(({ id, state, entries }) => ({ id, state, mappedFiles: entries.size })),
-    totals,
-    directories: directoryGraph(graph),
-    cycles: boundaries.groups,
-    boundaries: boundaries.matches.map((item) => ({
-      ...item,
-      detail: /^[\w./#*@ -]+(?: -> [\w./#*@ -]+)?$/.test(item.detail) ? item.detail : '<redacted>',
-    })),
-    files,
-  };
-}
-
-const args = process.argv.slice(2);
-if (args.length && (args.length !== 2 || args[0] !== '--compare')) {
-  throw new Error('Expected --compare <previous report.json>');
-}
-const report = collect();
-if (args.length) {
-  const prior: typeof report = JSON.parse(fs.readFileSync(path.resolve(root, args[1]), 'utf8'));
-  if (prior.format !== report.format) {
-    throw new Error('Incompatible report format');
-  }
-  const comparable =
-    JSON.stringify(prior.scope) === JSON.stringify(report.scope) &&
-    JSON.stringify(prior.tools) === JSON.stringify(report.tools) &&
-    prior.suites.every((s) => s.state === 'passed') &&
-    report.suites.every((s) => s.state === 'passed');
-  const changes = Object.keys(report.totals).map((name) => {
-    const key = name as keyof typeof report.totals;
-    const before = prior.totals[key];
-    const after = report.totals[key];
-    const skip = key === 'crapOver30' && !comparable;
-    return {
-      metric: key,
-      before,
-      after,
-      delta: !skip && typeof before === 'number' && after !== null ? after - before : null,
-    };
-  });
-  console.table(changes);
-  if (!comparable) {
-    console.warn('Check the scope, versions and suite outcomes before comparing coverage.');
-  }
-}
-fs.mkdirSync(reports, { recursive: true });
-fs.writeFileSync(path.join(reports, 'architecture.json'), JSON.stringify(report, null, 2) + '\n');
-console.log('backend/reports/architecture.json', report.totals, report.suites);
-if (report.suites.some((suite) => suite.state === 'failed')) {
+  },
+  directories: directoryGraph(graph),
+  cycles: boundaries.groups,
+  boundaries: boundaries.matches,
+  files,
+};
+const dir = path.join(root, 'backend/reports');
+fs.mkdirSync(dir, { recursive: true });
+fs.writeFileSync(path.join(dir, 'architecture.json'), JSON.stringify(report, null, 2) + '\n');
+console.log('backend/reports/architecture.json', report.totals);
+if (report.totals.unmeasuredFiles) {
   process.exitCode = 1;
 }
