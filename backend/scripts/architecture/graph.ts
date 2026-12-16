@@ -107,7 +107,7 @@ function readModule(filename: string, resolve: ReturnType<typeof resolver>): Mod
     ) {
       owner = owner.parent;
     }
-    const text = (owner?.name?.getText(source) ?? '') + ':' + node.getText(source).replaceAll('\r', '');
+    const text = ((owner?.name?.getText(source) ?? '') + ':' + node.getText(source)).replaceAll('\r', '');
     const id = createHash('sha256').update(text).digest('hex').slice(0, 12);
     sites.push({ operation, id, line: line(node) });
   }
