@@ -63,10 +63,14 @@ export function compare(findings: Finding[], debt: string, adr: string, today: s
     baseline.set(match[2], match[1]);
   }
   const errors: string[] = [];
+  const matches = [];
   for (const item of findings) {
     const key = identity(item);
     const site = key + ' line ' + item.line;
-    if (!baseline.delete(key) && !approved.delete(site)) {
+    const ticket = baseline.get(key) ?? approved.get(site);
+    const kind = baseline.delete(key) ? 'debt' : approved.delete(site) ? 'approved' : 'new';
+    matches.push({ ...item, kind, ticket, remediation: fixes[item.rule] });
+    if (kind === 'new') {
       errors.push('NEW ' + site + '\n  ' + fixes[item.rule]);
     }
   }
@@ -76,11 +80,16 @@ export function compare(findings: Finding[], debt: string, adr: string, today: s
   for (const [site, issue] of approved) {
     errors.push('STALE approval ' + issue + ' ' + site + ' — review the ADR register');
   }
-  return { errors: errors.sort(), deviations };
+  return {
+    errors: errors.sort(),
+    deviations,
+    matches,
+    staleDebt: baseline.size,
+    staleApprovals: approved.size,
+  };
 }
 
-export function check(root: string) {
-  const graph = scan(root);
+export function check(root: string, graph = scan(root)) {
   const { findings, groups } = inspect(graph);
   const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
   const result = compare(
@@ -94,6 +103,7 @@ export function check(root: string) {
     .map((rule) => rule + ' ' + findings.filter((f) => f.rule === rule).length);
   return {
     ...result,
+    groups,
     sites: findings.map((item) => identity(item) + ' line ' + item.line).sort(),
     summary: [
       'ADR 0002 | ' +

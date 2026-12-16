@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { compare, identity } from './check.ts';
+import { complexity, crap, mergeHits, score } from './metrics.ts';
+import { status, suites } from './evidence.ts';
 import { scan } from './graph.ts';
 import { inspect, type Finding } from './policy.ts';
 
@@ -247,4 +249,121 @@ test('baseUrl imports, cross-feature internals and indirect HTTP I/O cannot bypa
     [backend + 'routes/mail.ts']: "import {send} from '../extra.js'",
   });
   assert.deepEqual(findings.map((f) => f.rule).sort(), ['route-service', 'ui-internals', 'ui-internals']);
+});
+
+test('classic complexity separates callbacks, default arguments and switch cases', () => {
+  const functions = complexity(
+    'frontend/src/example.ts',
+    [
+      'export function choose(value = 0) {',
+      '  switch (value) {',
+      '    case 1: return 1;',
+      '    case 2: return 2;',
+      '    default: return [value].map(x => x ? 3 : 4);',
+      '  }',
+      '}',
+    ].join('\n')
+  );
+  assert.deepEqual(
+    functions.map((f) => [f.name, f.cc]),
+    [
+      ['choose', 4],
+      ['<anonymous>', 2],
+    ]
+  );
+  assert.equal(crap(4, 0, 8), 20);
+  assert.equal(crap(4, 4, 8), 6);
+  assert.equal(crap(4, 8, 8), 4);
+  assert.equal(crap(4, 0, 0), null);
+  assert.equal(crap(4, 9, 8), null);
+  assert.equal(score(functions, undefined, false)[0].crap, null);
+});
+
+test('unit and browser statements merge by original range and nested hits stay local', () => {
+  const text = 'function outer() {\n  const cb = () => 42;\n  return cb();\n}';
+  const span = (line: number, column: number) => ({
+    start: { line, column },
+    end: { line, column: column + 1 },
+  });
+  const a = span(2, 2),
+    b = span(2, 19),
+    c = span(3, 2);
+  const hits = mergeHits(
+    [
+      { statementMap: { 1: a, 2: b, 3: c }, s: { 1: 1, 2: 0, 3: 0 } },
+      { statementMap: { 7: a, 6: b, 1: c }, s: { 7: 2, 6: 0, 1: 1 } },
+    ],
+    text
+  );
+  const result = score(complexity('frontend/src/test.ts', text), hits, false);
+  assert.deepEqual(
+    result.map((f) => f.coverage),
+    [
+      { covered: 2, total: 2 },
+      { covered: 0, total: 1 },
+    ]
+  );
+  assert.equal(mergeHits([{ statementMap: { 1: span(88, 1) }, s: { 1: 1 } }], text), undefined);
+  assert.equal(mergeHits([{ statementMap: { 1: a }, s: {} }], text), undefined);
+  const open = { start: { line: 2, column: 2 }, end: { line: 2, column: null } };
+  const closed = { start: open.start, end: { line: 2, column: text.split('\n')[1].length } };
+  const merged = mergeHits(
+    [
+      { statementMap: { 1: open }, s: { 1: 0 } },
+      { statementMap: { 2: closed }, s: { 2: 1 } },
+    ],
+    text
+  );
+  assert.deepEqual([...merged!.values()], [true]);
+});
+
+test('mapped backend lines cannot award a hit to two sibling functions', () => {
+  const text = 'const a = () => 1; const b = () => 2;\nfunction c() {\n  return 3;\n}';
+  const functions = complexity('backend/src/other.ts', text);
+  const hits = new Map([
+    ['1:0:1:37', true],
+    ['3:0:3:11', false],
+  ]);
+  assert.deepEqual(
+    score(functions, hits, true).map((f) => f.crap),
+    [null, null, 2]
+  );
+});
+
+test('only matching successful suite output is eligible for the report', () => {
+  const now = { commit: 'a', fingerprint: 'b' };
+  const suite = suites[0];
+  const run = { ...now, outcomes: { 'backend-unit': { passed: true, hash: 'c' } } };
+  assert.equal(status(undefined, now, suite), 'not-run');
+  assert.equal(status(run, now, suite), 'missing');
+  assert.equal(status(run, now, suite, 'wrong'), 'mismatched');
+  assert.equal(status(run, { ...now, commit: 'other' }, suite, 'c'), 'stale');
+  assert.equal(status(run, { ...now, fingerprint: 'other' }, suite, 'c'), 'stale');
+  assert.equal(status(run, now, suite, 'c'), 'passed');
+  run.outcomes['backend-unit'].passed = false;
+  assert.equal(status(run, now, suite, 'c'), 'failed');
+});
+
+test('a removed page import cannot pay for a loader or a component bypass', () => {
+  const features = { [frontend + 'hooks/auth.ts']: 'export function useAuth() {}' };
+  const existing = fixture({
+    ...features,
+    [frontend + 'pages/Old.tsx']: "import {useAuth} from '~/hooks/auth'",
+  });
+  const debt = 'RPG-432 ' + identity(existing.findings[0]);
+  for (const [file, text, rule] of [
+    [
+      'router/load.ts',
+      "import {useAuth as load} from '~/hooks/auth'; export const beforeLoad = load",
+      'page-feature',
+    ],
+    ['components/Panel.tsx', "import {useQuery} from '@tanstack/react-query'", 'ui-internals'],
+  ]) {
+    const { findings } = fixture({ ...features, [frontend + file]: text });
+    const result = compare(findings, debt, register, today);
+    assert.equal(result.staleDebt, 1);
+    assert.equal(result.matches[0].kind, 'new');
+    assert.equal(result.matches[0].rule, rule);
+    assert.ok(result.errors.some((error) => error.includes(file)));
+  }
 });

@@ -1,6 +1,6 @@
 # ADR 0002 — Give each operation one owner on each side of HTTP
 
-**Proposed for review** · [RPG-418](https://linear.app/rpgtoolsco/issue/RPG-418) · [Source revision 12a7414c](https://github.com/Tackgnol/scvmrack/tree/12a7414c97147ae51e1542062f54ce3dbfbbd1a4)
+**Merged into dev on 15 December 2026** · [RPG-418](https://linear.app/rpgtoolsco/issue/RPG-418) · [Source revision 12a7414c](https://github.com/Tackgnol/scvmrack/tree/12a7414c97147ae51e1542062f54ce3dbfbbd1a4)
 
 The [operation map](../agents/operation-flows.md) records current behavior. This decision describes the target. [ADR 0001](0001-custom-class-versioning.md) remains in force. A character keeps the Class Version it was rolled with. New rolls follow the latest eligible version.
 
@@ -36,7 +36,7 @@ Solid arrows show dependencies. The dotted arrow crosses the process boundary. S
 
 Each row gives a permitted example and a violation. Names for proposed operations are illustrative. Classify a file by the work it does and what importing it loads. Track a mixed module by its specific uses until split.
 
-**Verification key.** G means check the resolved dependency graph. C means check calls in the source, including globals without imports. R means trace the behavior using the [review checklist](#review-checklist). The [local checker](../agents/architecture-check.md) implements the static checks in [RPG-419](https://linear.app/rpgtoolsco/issue/RPG-419). Reviewers verify the documented blind spots and behavior. CI enforcement follows separately after approval.
+**Verification key.** G means check the resolved dependency graph. C means check calls in the source, including globals without imports. R means trace the behavior using the [review checklist](#review-checklist). The [local checker](../agents/architecture-check.md) implements the static checks in [RPG-419](https://linear.app/rpgtoolsco/issue/RPG-419). Reviewers verify the documented blind spots and behavior. Woodpecker runs the same checker and fixtures during PR, dev and master validation.
 
 ### Frontend
 
@@ -156,7 +156,7 @@ These are migration tasks. The Phase 3 baseline identifies existing violations b
 
 | Owner and order | Existing debt or risk | Exit evidence |
 |---|---|---|
-| Architecture tooling · [RPG-419](https://linear.app/rpgtoolsco/issue/RPG-419), [RPG-420](https://linear.app/rpgtoolsco/issue/RPG-420) | Mixed modules and existing cycles need a baseline | Capture exact edges and call sites after approval. Verify aliases, barrels, dynamic imports, cycles and type-only cases locally and in CI |
+| Architecture tooling · [RPG-419](https://linear.app/rpgtoolsco/issue/RPG-419), [RPG-420](https://linear.app/rpgtoolsco/issue/RPG-420) | Mixed modules and existing cycles need a baseline | Track the exact edges and call sites from the merged baseline. Verify aliases, barrels, dynamic imports, cycles and type-only cases locally and in CI |
 | Custom Classes · [RPG-421](https://linear.app/rpgtoolsco/issue/RPG-421), [RPG-422](https://linear.app/rpgtoolsco/issue/RPG-422), [RPG-423](https://linear.app/rpgtoolsco/issue/RPG-423) | Three invalidation policies and UI-owned writes. [Class version save](../../backend/src/services/custom-class-service.ts#L495) currently precedes draft cleanup | One feature policy and equivalent save behavior. Test in-flight discard and cleanup failure. Changing transaction scope requires a separate decision |
 | Character data · [RPG-424](https://linear.app/rpgtoolsco/issue/RPG-424), [RPG-425](https://linear.app/rpgtoolsco/issue/RPG-425) | Language selection and hydration mix reads with calculations | Fixture parity and bounded batch reads for saved and preview paths |
 | Party and Owlbear · [RPG-426](https://linear.app/rpgtoolsco/issue/RPG-426), [RPG-427](https://linear.app/rpgtoolsco/issue/RPG-427) | Full-view stream open and overlapping refresh callbacks | Minimal authorized subscription data and explicit refresh owners on reconnect |
@@ -190,4 +190,4 @@ The chosen approach requires maintaining a small public interface and testing it
 
 ## Review record
 
-**Decision pending.** The walkthroughs above are the author's review against the Phase 1 inventory. No maintainer approval or enforcement is implied. Before enabling the gate, record the reviewer, date, accepted Git revision and any amendments here or in a linked approval on the ADR PR. Re-review changed rules after approval. The reviewed revision anchors the baseline for Phase 3. This proposal changes documentation only.
+On 15 December 2026, Tackgnol merged [#116](https://github.com/Tackgnol/scvmrack/pull/116) at [1594cd0c](https://github.com/Tackgnol/scvmrack/commit/1594cd0cd0b3eebbbd4aa6797dda5731769bfb4a) into dev after reviewing the required frontend component and the Fastify HTTP boundary. The merge records the decision. [#117](https://github.com/Tackgnol/scvmrack/pull/117) added the checker and migration baseline. [Merged dev at 9f6db673](https://github.com/Tackgnol/scvmrack/tree/9f6db673a16e3889b4cd8b35ccefa0426d3bb0a9) is the comparison point for CI. Review rule changes and deliberate deviations separately.

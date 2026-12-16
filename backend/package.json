@@ -10,6 +10,8 @@
   "scripts": {
     "check:architecture": "node --import tsx scripts/architecture/main.ts",
     "test:architecture": "node --import tsx --test scripts/architecture/check.test.ts",
+    "coverage:architecture": "node --import tsx scripts/architecture/collect.ts",
+    "report:architecture": "node --import tsx scripts/architecture/report.ts",
     "test": "npm run test:unit",
     "test:unit": "npm --prefix tests/unit-be run test && npm --prefix ../frontend run test",
     "test:browser": "npm --prefix ../frontend run test:browser",
