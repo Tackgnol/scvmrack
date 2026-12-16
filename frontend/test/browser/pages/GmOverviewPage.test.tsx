@@ -81,12 +81,13 @@ describe('GmOverviewPage', () => {
     await expect.element(preview).toHaveAttribute('aria-hidden', 'true');
     expect((preview.element() as HTMLElement | null)?.inert).toBe(true);
     expect(preview.element()?.querySelector('form')).not.toBeNull();
+    const loginHref = `${import.meta.env.VITE_BACKEND_URL || ''}/api/auth/oauth2/login/logto?returnTo=%2Fgm`;
     await expect
       .element(page.getByRole('link', { name: 'Sign up' }))
-      .toHaveAttribute('href', 'http://localhost:3000/api/auth/oauth2/login/logto?returnTo=%2Fgm');
+      .toHaveAttribute('href', loginHref);
     await expect
       .element(page.getByRole('link', { name: 'Log in' }))
-      .toHaveAttribute('href', 'http://localhost:3000/api/auth/oauth2/login/logto?returnTo=%2Fgm');
+      .toHaveAttribute('href', loginHref);
   });
 
   it('tells guests that their scvm comes with them', async () => {

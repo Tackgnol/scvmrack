@@ -69,7 +69,7 @@ describe('OnHandSection Component', () => {
     });
 
     it('interacts with modal correctly via opened group', async () => {
-        const group = { item: { id: 1, name: 'Torch', tags: [] }, indices: [0], quantity: 1 };
+        const group = { item: { key: 'custom.misc.torch', source: 'custom', name: 'Torch', tags: [] }, indices: [0], quantity: 1 };
         vi.mocked(onHandHook.useOnHandSection).mockReturnValue({
             aggregated: [group as any],
             loadingItems: [],
