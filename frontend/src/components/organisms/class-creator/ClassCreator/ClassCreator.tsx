@@ -4,7 +4,7 @@ import { Alert } from "@mui/material";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnackbar } from "@/SnackbarContext/SnackbarProvider";
-import MorkBorgModal, { ModalButton } from "@/components/molecules/modal/MorkBorgModal";
+import { DiscardDraftDialog } from "@/components/organisms/classes/DiscardDraftDialog/DiscardDraftDialog";
 import { AbilitiesStep } from "../AbilitiesStep/AbilitiesStep";
 import { ItemsStep } from "../ItemsStep/ItemsStep";
 import { CreatorRail } from "../CreatorRail/CreatorRail";
@@ -306,29 +306,15 @@ export function ClassCreator({
           )}
         </Nav>
       </section>
-      <MorkBorgModal
-        role="alertdialog"
-        open={confirmDiscard}
-        onClose={() => { if (!discardPending && !refreshFailed) { setConfirmDiscard(false); } }}
-        title={refreshFailed ? t("classes.draftRefreshFailed") : t("creator.draftDiscardConfirm", "Discard this unfinished draft?")}
-        maxWidth="xs"
-        actions={
-          <>
-            {!refreshFailed && <ModalButton variant="secondary" disabled={discardPending} onClick={() => setConfirmDiscard(false)}>
-              {t("actions.cancel", "Cancel")}
-            </ModalButton>}
-            <ModalButton variant={refreshFailed ? "secondary" : "danger"} disabled={discardPending} onClick={() => void discard()}>
-              {refreshFailed ? t("classes.refreshDrafts") : t("creator.draftDiscard", "Discard")}
-            </ModalButton>
-          </>
-        }
-      >
-        {!refreshFailed && <p>
-          {creator.draft.name[creator.language].trim()
-            ? t("classes.discardLoss", "“{{name}}” will be permanently deleted.", { name: creator.draft.name[creator.language].trim() })
-            : t("creator.draftDiscardLoss", "This unfinished draft will be permanently deleted.")}
-        </p>}
-      </MorkBorgModal>
+      {confirmDiscard && (
+        <DiscardDraftDialog
+          name={creator.draft.name[creator.language].trim()}
+          pending={discardPending}
+          refreshFailed={refreshFailed}
+          onClose={() => setConfirmDiscard(false)}
+          onConfirm={() => void discard()}
+        />
+      )}
     </Layout>
   );
 }

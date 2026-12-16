@@ -1,5 +1,5 @@
 import type { StoredClassDraft } from "@/api/classes";
-import { useSavedClass, useClassDrafts } from "@/features/classes/useClassCreatorVisit";
+import { useSavedClass, useDraftForClass } from "@/features/classes/useClassCreatorVisit";
 import { useDiscardClassDraft } from "@/features/classes/useDiscardClassDraft";
 import { CardAction, CenterRow, Spinner } from "@/pages/gmPages.styles";
 import { getUserFacingApiErrorMessage } from "@/utils/errorUtils";
@@ -19,7 +19,7 @@ export function SavedClassCreator({ classId, onSaved }: SavedClassCreatorProps) 
   const { t } = useTranslation();
   const [resumed, setResumed] = useState<StoredClassDraft | null>(null);
   const classQuery = useSavedClass(classId);
-  const draftsQuery = useClassDrafts();
+  const draftsQuery = useDraftForClass(classId);
   const discard = useDiscardClassDraft();
 
   if (discard.refreshFailed) {
@@ -48,7 +48,7 @@ export function SavedClassCreator({ classId, onSaved }: SavedClassCreatorProps) 
     );
   }
   const savedClass = classQuery.data;
-  const savedDraft = draftsQuery.data?.find((draft) => draft.classId === classId) ?? null;
+  const savedDraft = draftsQuery.data;
 
   if (savedClass.takenDownAt || savedClass.status === "archived") {
     return (

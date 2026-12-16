@@ -62,11 +62,11 @@ export function useClassCreator(
     undo: [],
     redo: [],
   });
-  const [history, setHistory] = useState(historyRef.current);
+  const [history, setHistory] = useState({ canUndo: false, canRedo: false });
   const publishHistory = () =>
     setHistory({
-      undo: [...historyRef.current.undo],
-      redo: [...historyRef.current.redo],
+      canUndo: historyRef.current.undo.length > 0,
+      canRedo: historyRef.current.redo.length > 0,
     });
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState(restoredDraft);
@@ -271,8 +271,8 @@ export function useClassCreator(
     update,
     undo,
     redo,
-    canUndo: history.undo.length > 0,
-    canRedo: history.redo.length > 0,
+    canUndo: history.canUndo,
+    canRedo: history.canRedo,
     touch: (path: string) =>
       setTouched((current) =>
         current.has(path) ? current : new Set(current).add(path),

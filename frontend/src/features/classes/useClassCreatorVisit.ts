@@ -3,8 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { classKeys, getClass, getClassDraft, getMyCreationBan, listClassDrafts, type StoredClassDraft } from "@/api/classes";
 
-export function useClassDrafts() {
-  return useQuery({ queryKey: classKeys.drafts(), queryFn: listClassDrafts });
+export function useDraftForClass(classId: number) {
+  return useQuery({
+    queryKey: classKeys.drafts(),
+    queryFn: listClassDrafts,
+    select: (drafts) => drafts.find((draft) => draft.classId === classId),
+  });
 }
 
 export function useSavedClass(id: number | null | undefined) {
