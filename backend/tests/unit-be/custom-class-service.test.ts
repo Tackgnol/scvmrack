@@ -17,7 +17,12 @@ mock.module('../../src/repositories/creation-ban-repository.js', {
 });
 mock.module('../../src/repositories/catalog-repository.js', {
   namedExports: {
-    catalogRepository: { findSharedItemsByKeys: async () => sharedItems },
+    catalogRepository: {
+      findSharedItemsByKeys: async () => sharedItems,
+      findTranslationsMultiLocale: async () => {
+        throw new Error('catalog unavailable');
+      },
+    },
   },
 });
 mock.module('../../src/lib/draft-seeds.js', {
@@ -151,7 +156,7 @@ mock.module('../../src/repositories/custom-class-repository.js', {
       }),
       findLatestWithText: async () => repo.detail && { source: 'user', ...(repo.detail as object) },
       isVisibleToPartyMember: async () => false,
-      listOwned: async () => [],
+      listOwned: async () => [{ nameKey: 'n', descriptionKey: null, languages: ['en'] }],
       deleteDraftsUpdatedBefore: async () => {},
       listDrafts: async () => repo.drafts,
       getDraft: async (_owner: string, id: number) =>
@@ -264,6 +269,13 @@ beforeEach(() => {
     takenDownMidSave: false,
     writes: [],
   });
+});
+
+test('a failed class catalog read follows the list error contract', async () => {
+  const result = await service.listMine({ session: GM, locale: 'pl' });
+  assert.ok(!result.ok);
+  assert.equal(result.error.statusCode, 500);
+  assert.equal(result.error.code, 'CLASS_LIST_FAILED');
 });
 
 test('a GM saves a complete class as their own', async () => {
