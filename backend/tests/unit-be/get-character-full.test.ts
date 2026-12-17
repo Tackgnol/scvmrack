@@ -902,6 +902,11 @@ test('preview never loads a character and batches repeated inventory and abiliti
     assert.equal(lookup.mock.callCount(), count * 2, name);
   }
   assert.equal(persisted.mock.callCount(), 0);
+  await getCharacterFull(fixture.characters[0].id, 'en');
+  assert.equal(persisted.mock.callCount(), 1);
+  for (const { name, count, lookup } of batches) {
+    assert.equal(lookup.mock.callCount(), count * 3, name);
+  }
 });
 
 test('PATCH and stored armor keys yield identical serialized previews in both locales', async () => {

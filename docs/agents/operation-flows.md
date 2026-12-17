@@ -122,7 +122,7 @@ sequenceDiagram
     end
 ```
 
-[My classes](../../frontend/src/components/organisms/classes/RemovalDialog/RemovalDialog.tsx), the [saved class prompt](../../frontend/src/components/organisms/class-creator/SavedClassCreator/SavedClassCreator.tsx) and the [editor](../../frontend/src/components/organisms/class-creator/ClassCreator/ClassCreator.tsx) use [useDiscardClassDraft](../../frontend/src/features/classes/useDiscardClassDraft.ts). The page supplies navigation callbacks. Removing a class uses a separate mutation.
+[My classes](../../frontend/src/components/organisms/classes/RemovalDialog/RemovalDialog.tsx), the [saved class prompt](../../frontend/src/components/organisms/class-creator/SavedClassCreator/SavedClassCreator.tsx) and the [editor](../../frontend/src/components/organisms/class-creator/ClassCreator/ClassCreator.tsx) use [useDiscardClassDraft](../../frontend/src/features/classes/useDiscardClassDraft.ts). The page supplies navigation callbacks. Removing a class uses a separate mutation. Deleting an unused saved class can leave a standalone draft. Archiving retains the lineage. Only an explicit discard removes that private work.
 
 - The DELETE route passes the session and draft ID to `deleteDraft`. The service rejects a missing or anonymous GM (401). One repository DELETE matches both owner and ID. A match returns 204, a miss returns 404 even for another owner, and an unexpected storage failure returns 500 (`CLASS_DRAFT_DELETE_FAILED`).
 - The editor waits for its pending write and uses the returned ID. While discarding, the timer, queued edits and unmount flush cannot start another write. A stale revision must be resolved first. A 429 stops automatic retries of that revision.
