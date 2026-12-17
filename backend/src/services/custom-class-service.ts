@@ -222,7 +222,8 @@ function saveAsCurrent(id: number, draft: ClassDraft): Promise<number | null> {
     if (takenDownAt) {
       return null;
     }
-    if ((await replaceableUnderLock(ops, [id])).length === 1) {
+    const isReplaceable = (await replaceableUnderLock(ops, [id])).includes(id);
+    if (isReplaceable) {
       await ops.updateVersion(id, draft);
       return id;
     }
