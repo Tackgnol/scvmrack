@@ -76,6 +76,7 @@ const state = {
       .filter((i) => !i.partyId && !i.obrBinding && 'fromRandom' in i.data)
       .map((i) => ({ classId: i.data.fromRandom, userId: i.data.userId }));
   },
+  fullReads: 0,
   hydrateCalls: 0,
 };
 
@@ -116,6 +117,7 @@ function resetState(): void {
   state.generatedId = 'generated-id';
   state.fullResult = { id: VALID_ID, name: 'Hero' };
   state.updateCalls = [];
+  state.fullReads = 0;
   state.hydrateCalls = 0;
 }
 
@@ -286,6 +288,7 @@ mock.module('../../src/services/character-generation.js', {
 mock.module('../../src/services/get-character-full.js', {
   namedExports: {
     getCharacterFull: async () => {
+      state.fullReads++;
       if (state.fullError) {
         throw state.fullError;
       }
@@ -918,6 +921,7 @@ test('update hydrates inventory uses and persists', async () => {
   });
   assert.equal(r.ok, true);
   assert.equal(state.hydrateCalls, 1);
+  assert.equal(state.fullReads, 1);
   assert.equal(state.updateCalls.length, 1);
 });
 

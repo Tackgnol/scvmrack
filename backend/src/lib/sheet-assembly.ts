@@ -723,7 +723,6 @@ export function collectSheetInputs(row: CharacterRowLike) {
     ? (row.modifiers as CharacterSheet['modifiers'])
     : [];
 
-  // Collect all item keys for bulk catalog lookups
   const allItemParts: (Item | null)[] = [...equipment, ...storage, ...equippedWeapons, equippedArmor];
   const allItemKeys = [...new Set(
     allItemParts
@@ -787,7 +786,6 @@ export function assembleSheet(input: SheetInputs, locale: string, catalog: Loade
   const equipMap  = new Map(equips.map(e => [e.key, e]));
   const petMap    = new Map(pets.map(p => [p.key, p]));
 
-  // Resolve each inventory section
   const resolvedEquipment = equipment.map(item =>
     resolveInventoryItem(item, weaponMap, armorMap, equipMap, petMap, translations)
   );
@@ -813,7 +811,6 @@ export function assembleSheet(input: SheetInputs, locale: string, catalog: Loade
   const strengthMod    = statToModifier(row.strength);
   const maxEncumbrance = Math.max(0, 8 + strengthMod);
 
-  // Computed modifiers
   const { computedModifiers, authoredLabels } = resolveComputedModifiers(
     equippedArmor,
     equippedWeapons,
@@ -834,7 +831,6 @@ export function assembleSheet(input: SheetInputs, locale: string, catalog: Loade
   const drToMelee  = calculateDR(row.strength,   allMods, 'strength',  ['melee']);
   const drToRanged = calculateDR(row.presence,   allMods, 'presence',  ['ranged']);
 
-  // Class translations
   const className       = translate(translations, cls?.nameKey)       ?? cls?.name       ?? null;
   const classDescription = translate(translations, cls?.descriptionKey) ?? cls?.appendix  ?? null;
   const classAuthoredLanguage = cls?.languages.length === 1 && cls.languages[0] !== locale

@@ -444,7 +444,7 @@ test('apply recomputes table-submitted derived ability values', async () => {
   assert.equal(applyCalls.length, 1);
   assert.equal(applyCalls[0].characterData.strength, 7);
   assert.equal(applyCalls[0].expectedUpdatedAt, characterRow?.updatedAt);
-  assert.equal(getFullCalls[0].locale, 'pl');
+  assert.deepEqual(getFullCalls, [{ id: characterId, locale: 'pl' }]);
 });
 
 test('preview creation requires ownership', async () => {
