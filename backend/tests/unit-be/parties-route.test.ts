@@ -526,6 +526,13 @@ test('PUT /:id/miseries rejects values above seven before calling the service', 
 
 // ---- GET /:id/stream ----
 
+/** Waits for the server's close handler, which runs a tick or two after the client aborts. */
+async function settles(done: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 200 && !done(); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 /** Reads the SSE preamble from a real socket; inject cannot drive a hijacked reply. */
 async function openStream(app: Awaited<ReturnType<typeof buildApp>>, id: string) {
   await app.listen({ port: 0, host: '127.0.0.1' });
@@ -593,7 +600,13 @@ test('GET /:id/stream registers presence for the character the service named', a
   ]);
   assert.deepEqual(bus.presence, [{ partyId: PARTY_ID, characterId: CHARACTER_ID }]);
 
+  // Disconnecting releases the subscription and the presence exactly once, and
+  // closing a second time changes nothing.
   await stream.close();
+  await settles(() => bus.unsubscribes === 1 && bus.unregisters === 1);
+  await stream.close();
+  assert.equal(bus.unsubscribes, 1);
+  assert.equal(bus.unregisters, 1);
 });
 
 test('GET /:id/stream opens without presence when the service names no character', async (t) => {
@@ -612,4 +625,8 @@ test('GET /:id/stream opens without presence when the service names no character
   assert.deepEqual(bus.presence, []);
 
   await stream.close();
+  await settles(() => bus.unsubscribes === 1);
+  assert.equal(bus.unsubscribes, 1);
+  // Nothing was registered, so nothing is released.
+  assert.equal(bus.unregisters, 0);
 });
