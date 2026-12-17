@@ -91,6 +91,14 @@ export type PartyReadViewPayload = Omit<
 
 export type PartyDetailPayload = PartyManageViewPayload | PartyReadViewPayload;
 
+/** Everything the SSE transport needs to open one party stream, and nothing else. */
+export type PartyStreamPayload = {
+  /** Character ids the presence snapshot covers, in join order. */
+  characterIds: string[];
+  /** The character whose presence this connection holds; null for a GM. */
+  presenceCharacterId: string | null;
+};
+
 export type PartyInviteSummaryPayload = {
   id: string;
   name: string;
@@ -502,6 +510,47 @@ export function createPartyService(
       } catch (err) {
         return fail(
           unexpected(log, err, 'PARTY_LIST_FAILED', 'Failed to list parties')
+        );
+      }
+    },
+
+    /**
+     * Who may open a party's stream, and whose presence that connection holds.
+     * Access matches `getParty` exactly — same 400, same 404 for both a missing
+     * party and one the caller cannot see — but this reads no HP, class or
+     * timestamp and resolves no class versions, so a reconnect costs one query.
+     */
+    async openStream(input: {
+      session: AppSession;
+      id: string;
+    }): Promise<ServiceResult<PartyStreamPayload>> {
+      if (!isValidUUID(input.id)) {
+        return fail(badRequest('INVALID_PARTY_ID', 'Invalid party ID'));
+      }
+
+      try {
+        const party = await partyRepository.getPartyStreamRow(input.id);
+        if (!party) {
+          return fail(notFound('PARTY_NOT_FOUND', 'Party not found'));
+        }
+
+        const characterIds = party.members.map((member) => member.id);
+        const userId = sessionUserId(input.session);
+        if (userId && party.ownerUserId === userId) {
+          // A GM observes the party; presence belongs to the players in it.
+          return ok({ characterIds, presenceCharacterId: null });
+        }
+
+        const ownedMember = party.members.find((member) =>
+          ownsCharacter(input.session, member)
+        );
+        if (!ownedMember) {
+          return fail(notFound('PARTY_NOT_FOUND', 'Party not found'));
+        }
+        return ok({ characterIds, presenceCharacterId: ownedMember.id });
+      } catch (err) {
+        return fail(
+          unexpected(log, err, 'PARTY_FETCH_FAILED', 'Failed to fetch party')
         );
       }
     },
