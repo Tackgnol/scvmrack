@@ -28,6 +28,7 @@ export function classTextLookup(locale: string, classes: readonly ClassText[]) {
   return { keys: [...keys], locales: [...locales] };
 }
 
+/** Prefer requested text, then the authored locale for single-language classes, then the stored name or null description. */
 export function selectClassTexts(
   locale: string,
   classes: readonly ClassText[],

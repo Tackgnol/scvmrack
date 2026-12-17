@@ -180,7 +180,7 @@ Characters are bound to users through `characters.user_id`. Ownership transfers 
 
 ### Character Generation & Reads (TypeScript, NOT SQL)
 
-- Character generation and full-character reads are **TypeScript** in `backend/src/lib/` (`generate-character.ts`, `get-character-full.ts`), driven by a seedable ChaCha20 roller (`@tackgnol/rpg-tools-roller`) — not Postgres `random()`. Generator parity with the old SQL is a non-goal.
+- Character generation in `backend/src/lib/generate-character.ts` uses the seedable ChaCha20 roller (`@tackgnol/rpg-tools-roller`). Start full-character reads and previews in `backend/src/services/get-character-full.ts`. Generator parity with the old SQL is a non-goal.
 - Character updates go through Prisma directly (via the repository/service), not a stored procedure.
 - The legacy PL/pgSQL (`generate_character`, `get_character_full`, `update_character`) is **dead and archived** in `backend/init/_archive/`. Do not call, re-add, or "fix" it.
 - Still live in the DB: equipment fuzzy search (PostgreSQL trigram indexes), inventory helpers, and dice utils in `backend/init/03-functions/`.
