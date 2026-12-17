@@ -4,6 +4,7 @@ import { Page, Stamp, Title } from "@/pages/gmPages.styles";
 import { Seo } from "@/seo/Seo";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { isInvalidRouteId } from "./classRouteId";
 
 /** `/gm/classes/new` forges a class from blank; `/gm/classes/$classId` edits one of the GM's own. */
 export function ClassCreatorPage() {
@@ -14,9 +15,11 @@ export function ClassCreatorPage() {
   const { classId, draftId } = useParams({ strict: false }) as { classId?: string; draftId?: string };
   const id = classId ? Number(classId) : null;
   const draft = draftId ? Number(draftId) : null;
-  if ([id, draft].some((value) => value !== null && (!Number.isSafeInteger(value) || value <= 0))) {
+
+  if (isInvalidRouteId(id) || isInvalidRouteId(draft)) {
     return <Page>{t("classDetail.notFound", "Class not found.")}</Page>;
   }
+
   let title: string;
   let path: string;
   if (draft !== null) {
