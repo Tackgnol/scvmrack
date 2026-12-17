@@ -5,7 +5,7 @@ import {
   type ScopeOption,
 } from '@components/modifiers/types';
 import { allIncludeOptions, scopeIncludeOptions, statOptions } from '@components/modifiers/config';
-import { MorkBorgModal } from '@components/index';
+import MorkBorgModal from '@components/molecules/modal/MorkBorgModal';
 import {
   Box,
   Button,

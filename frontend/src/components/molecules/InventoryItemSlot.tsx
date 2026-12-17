@@ -1,7 +1,7 @@
 import { Box, ButtonBase, Typography } from '@mui/material';
 import { type AggregatedItem } from '@/utils/aggregateItems';
 import { customStyles } from '@/theme/morkBorgTheme';
-import { ItemQuantityBadge } from '@components/index';
+import ItemQuantityBadge from '@components/atoms/ItemQuantityBadge';
 
 type InventoryLocation = 'equipment' | 'storage';
 type InventorySlotVariant = 'open' | 'stored';

@@ -1,7 +1,7 @@
 import { Box, ButtonBase, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { morkBorgColors } from '@/theme/morkBorgTheme';
-import { AnimatedNumber } from '@components/index';
+import AnimatedNumber from '@components/atoms/AnimatedNumber';
 
 interface QuantityStepperProps {
   value: number;

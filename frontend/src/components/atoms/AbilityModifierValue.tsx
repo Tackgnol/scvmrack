@@ -1,6 +1,6 @@
 import { Typography } from '@mui/material';
 import { customStyles } from '@/theme/morkBorgTheme';
-import { AnimatedNumber } from '@components/index';
+import AnimatedNumber from '@components/atoms/AnimatedNumber';
 
 interface AbilityModifierValueProps {
   modifier: number;
