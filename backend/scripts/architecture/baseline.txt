@@ -41,7 +41,6 @@ RPG-427 ui-internals frontend/src/pages/PartyCharacterPage.tsx useQueryClient@13
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx @tanstack/react-query#useQueryClient
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx frontend/src/api/characterCache.ts#markCharacterStale
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx useQueryClient@13ce40502515
-RPG-429 route-service backend/src/routes/tunnel.ts fetch@a2b2158dcd77
 RPG-430 runtime-cycle frontend/src/components/atoms/AbilityModifierValue.tsx frontend/src/components/index.ts
 RPG-430 runtime-cycle frontend/src/components/index.ts frontend/src/components/molecules/InventoryItemSlot.tsx
 RPG-430 runtime-cycle frontend/src/components/index.ts frontend/src/components/molecules/ability/AbilityCard.tsx
