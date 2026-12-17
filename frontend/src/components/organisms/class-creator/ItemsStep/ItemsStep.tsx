@@ -1,8 +1,4 @@
-import {
-  CLASS_ITEM_TYPES,
-  type ClassItemDraft,
-  type ClassItemType,
-} from "@/api/classes";
+import type { ClassItemDraft, ClassItemType } from "@/api/classes";
 import { useStableIds } from "@/hooks/useStableIds";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,6 +18,7 @@ import {
   Stack,
 } from "../creatorShared.styles";
 import {
+  CLASS_ITEM_TYPES,
   blankAbility,
   blankClassItem,
   changeItemType,

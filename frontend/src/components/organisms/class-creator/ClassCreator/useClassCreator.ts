@@ -1,11 +1,5 @@
-import {
-  classKeys,
-  saveClass,
-  testRollClass,
-  type ClassDraft,
-  type ClassLanguage,
-  type StoredClassDraft,
-} from "@/api/classes";
+import type { ClassDraft, ClassLanguage, StoredClassDraft } from "@/api/classes";
+import { useSaveClass, useTestRollClass } from "@/features/classes/useClassActions";
 import { getApiLocale } from "@/hooks/utils";
 import type { CreatorIssue, CreatorStep } from "../creatorShared.models";
 import {
@@ -21,7 +15,6 @@ import {
   getApiErrorStatus,
   getUserFacingApiErrorMessage,
 } from "@/utils/errorUtils";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDraftAutosave, useDraftMirror } from "@/features/classes/useDraftAutosave";
@@ -68,7 +61,6 @@ export function useClassCreator(
       canUndo: historyRef.current.undo.length > 0,
       canRedo: historyRef.current.redo.length > 0,
     });
-  const queryClient = useQueryClient();
   const [draft, setDraft] = useState(restoredDraft);
   const replaceDraft = (nextDraft: ClassDraft) => {
     draftRef.current = nextDraft;
@@ -177,16 +169,12 @@ export function useClassCreator(
     publishHistory();
   };
 
-  const save = useMutation({
-    mutationFn: (input: { draft: ClassDraft; revision: number; draftId?: number }) =>
-      saveClass({ id: savedId, draft: input.draft, draftId: input.draftId }),
-    onSuccess: (result, input) => {
+  const save = useSaveClass(
+    (result, input) => {
       const noNewerEdits = sameDraft(draftRef.current, input.draft);
       setSavedId(result.id);
       setSavedRevision(input.revision);
       setDraft((current) => withSavedKeys(current, result.draft, result.savedRefs));
-      void queryClient.invalidateQueries({ queryKey: classKeys.all() });
-      queryClient.setQueryData(classKeys.one(result.id), result);
       draftRef.current = withSavedKeys(draftRef.current, result.draft, result.savedRefs);
       historyRef.current = { undo: [], redo: [] };
       publishHistory();
@@ -196,7 +184,7 @@ export function useClassCreator(
         onSaved?.(result.id);
       }
     },
-    onError: (error) =>
+    (error) =>
       setBlocked(
         getApiErrorCode(error) === "CLASS_CREATION_BANNED"
           ? t("creator.creationBanned", "You cannot create new Custom Classes while a moderation restriction is active. Your existing classes remain available.")
@@ -211,22 +199,9 @@ export function useClassCreator(
               t("creator.saveFailed", "The class didn't save. Try again."),
             ),
       ),
-  });
+  );
 
-  const testRoll = useMutation({
-    mutationFn: async (input: {
-      draft: ClassDraft;
-      language: ClassLanguage;
-      revision: number;
-    }) => ({
-      scvm: await testRollClass({
-        draft: input.draft,
-        language: input.language,
-        locale: getApiLocale(i18n.language),
-      }),
-      revision: input.revision,
-    }),
-  });
+  const testRoll = useTestRollClass();
 
   const resetAfterDiscard = () => {
     if (!mounted.current) {
@@ -264,7 +239,7 @@ export function useClassCreator(
       stale: testRoll.data !== undefined && testRoll.data.revision !== revision,
       rolling: testRoll.isPending,
       error: testRoll.error,
-      roll: () => testRoll.mutate({ draft, language, revision }),
+      roll: () => testRoll.mutate({ draft, language, revision, locale: getApiLocale(i18n.language) }),
     },
     update,
     undo,
@@ -322,7 +297,7 @@ export function useClassCreator(
         return;
       }
       setBlocked(null);
-      save.mutate({ draft, revision, draftId: autosave.record?.id });
+      save.mutate({ id: savedId, draft, revision, draftId: autosave.record?.id });
     },
   };
 }

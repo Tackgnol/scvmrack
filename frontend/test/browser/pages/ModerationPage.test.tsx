@@ -2,7 +2,7 @@ import { render } from "vitest-browser-react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { userEvent } from "vitest/browser";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import BrowserTestProvider from "../BrowserTestProvider";
 import { mockLinkHref } from "../mockLinkHref";
@@ -20,8 +20,7 @@ vi.mock("@/seo/Seo", () => ({ Seo: () => null }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, params, ...props }: MockLinkProps) => <a href={mockLinkHref(to, params)} {...props}>{children}</a>,
 }));
-vi.mock("@/api/moderation", async (importOriginal) => ({
-  moderationKeys: (await importOriginal<typeof import("@/api/moderation")>()).moderationKeys,
+vi.mock("@/api/moderation", () => ({
   listModerationLog: vi.fn(async () => []),
   listOpenModerationReports: vi.fn(),
   getCreationBan: vi.fn(),
@@ -164,17 +163,30 @@ describe("ModerationPage", () => {
     await expect.poll(() => vi.mocked(takeDownModerationReport)).toHaveBeenCalledWith("report-1", "Substantiated", "threat_to_life_or_safety");
   });
 
-  it("lets an administrator look up a GM and record a creation ban", async () => {
+  it("keeps the reason editable after an offline ban and submits only on explicit retry", async () => {
     vi.mocked(listOpenModerationReports).mockResolvedValue([]);
     vi.mocked(getCreationBan).mockResolvedValue({ userId: "gm-1", active: null, history: [] });
-    vi.mocked(banClassCreation).mockResolvedValue({ banned: true });
+    vi.mocked(banClassCreation).mockRejectedValueOnce(new TypeError("offline")).mockResolvedValue({ banned: true });
 
     await renderPage();
     await userEvent.fill(page.getByRole("textbox", { name: "GM user ID" }), "gm-1");
     await userEvent.click(page.getByRole("button", { name: "Look up" }));
     await expect.element(page.getByText("Creation allowed")).toBeVisible();
     await userEvent.fill(page.getByRole("textbox", { name: "Decision reason" }), "Repeated removals");
-    await userEvent.click(page.getByRole("button", { name: "Ban class creation" }));
+    const ban = page.getByRole("button", { name: "Ban class creation" });
+    const online = onlineManager.isOnline();
+    try {
+      onlineManager.setOnline(false);
+      await userEvent.click(ban);
+      await expect.poll(() => vi.mocked(banClassCreation).mock.calls.length).toBe(1);
+      await expect.element(page.getByText(/Connection failed/)).toBeVisible();
+      await expect.element(ban).toBeEnabled();
+      await expect.element(page.getByRole("textbox", { name: "Decision reason" })).toHaveValue("Repeated removals");
+    } finally {
+      onlineManager.setOnline(online);
+    }
+    await userEvent.click(ban);
+    await expect.poll(() => vi.mocked(banClassCreation).mock.calls.length).toBe(2);
     await expect.poll(() => vi.mocked(banClassCreation)).toHaveBeenCalledWith("gm-1", "Repeated removals");
   });
 

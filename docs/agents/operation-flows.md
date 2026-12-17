@@ -88,7 +88,7 @@ A stale preview yields 409 and sets `staleConflict`. Lost binding access can yie
 
 ## Custom Classes
 
-[ClassesPage](../../frontend/src/pages/ClassesPage.tsx) reads `classKeys.mine(locale)` and `classKeys.drafts()`. [classes.ts](../../frontend/src/api/classes.ts) also defines `one(id)` for editing, `detail(id,locale)` for reading and `draft(id)` for the stored draft. The [class controller](../../backend/src/routes/classes/index.ts) delegates to [custom-class-service](../../backend/src/services/custom-class-service.ts) and [customClassRepository](../../backend/src/repositories/custom-class-repository.ts). Drafts are server records. The seed bundle in character creation has a different lifetime.
+[ClassesPage](../../frontend/src/pages/ClassesPage.tsx) renders [MyClasses](../../frontend/src/components/templates/MyClasses/MyClasses.tsx) inside the same [account boundary](../../frontend/src/components/templates/ClassAccess/ClassAccess.tsx) as the creator. A failed or paused first session check offers a retry. The [auth owner check](../../frontend/src/auth/sessionOwner.ts) also guards late writes against session expiry and account changes. Once authenticated, [useMyClasses](../../frontend/src/features/classes/useClassQueries.ts) starts the localized list and drafts in parallel. The public detail screen and report form share a localized lookup through `useClassDetail` and `useClassReference`. The report form skips invalid references and disables automatic retries. [classKeys.ts](../../frontend/src/features/classes/classKeys.ts) defines `one(id)` for editing, `detail(id,locale)` for reading and `draft(id)` for the stored draft. The [class controller](../../backend/src/routes/classes/index.ts) delegates to [custom-class-service](../../backend/src/services/custom-class-service.ts) and [customClassRepository](../../backend/src/repositories/custom-class-repository.ts). Drafts are server records. The seed bundle in character creation has a different lifetime.
 
 ### Autosave and three ways to discard
 
@@ -131,8 +131,17 @@ sequenceDiagram
 
 ### Save and publication
 
-- [useClassCreator](../../frontend/src/components/organisms/class-creator/ClassCreator/useClassCreator.ts) calls `saveClass`. POST creates the first version. PUT updates a saved class. `saveAsCurrent` locks the lineage. An unreferenced version can change in place. Played or moderation-retained versions survive and the next version gets a new ID. The service clears associated drafts. On success the editor invalidates `classKeys.all()`, writes `one(result.id)` and calls `autosave.complete` to handle a late draft. A validation error keeps the editor open.
-- [PublishDialog](../../frontend/src/components/organisms/classes/PublishDialog/PublishDialog.tsx) posts publish. `ClassesPage` posts unpublish. `setVisibility` checks the latest owned class. `publishLineage` coordinates moderation and counts first publication against the daily allowance. Unpublishing makes the lineage private and removes it from affected pools in a transaction. Success refreshes the classes family. The separately keyed party pool is outside that invalidation. On refusal the mutation reports the error and does not apply the success refresh.
+[Class actions](../../frontend/src/features/classes/useClassActions.ts) call the typed client. A confirmed write schedules active readers to refresh and marks inactive ones stale. A failed refresh never repeats the write. Failed mutations leave the UI open for correction or retry. Late saves check the current account before writing any data. Only a mounted editor with no newer edits navigates.
+
+| Operation | Cache and UI effects |
+|---|---|
+| Save | Cancel an old read for the returned ID and seed its editor cache from the response before navigation. Refresh localized lists, public details for the input and returned IDs, and Party Class Pools. Autosave handles the consumed draft and any late first write. |
+| Publish or republish | [PublishDialog](../../frontend/src/components/organisms/classes/PublishDialog/PublishDialog.tsx) asks for first-time consent. My classes can republish directly. Both use the same command and refresh localized lists, public details for that class and Party Class Pools. |
+| Unpublish | Refresh the same readers as publication. The server removes the lineage from affected pools. |
+| Archive or restore | Also refresh the saved class so the editor sees the new status. Permanent removal evicts the affected editor and localized details. The cache clears the class ID on surviving edits before refreshing the exact draft list. They count toward the three-draft limit even if the refresh fails. |
+| Test roll, dispute or creation restriction | A test roll returns a preview for its input revision. A dispute refreshes the moderation queue. A restriction decision refreshes the selected GM’s moderation lookup. Offline submissions surface a failure and keep the form editable. Reconnecting does not replay the write. |
+
+Under [ADR 0001](../adr/0001-custom-class-versioning.md), `saveAsCurrent` can update an unused version in place. Played or moderation-retained versions keep their IDs when an edit creates a new version. [QueryClient tests](../../frontend/test/unit/classCreator/useClassActions.test.ts) cover both outcomes and verify that unrelated classes, drafts and creation permission remain untouched.
 
 ## Party Class Pool
 
@@ -204,7 +213,6 @@ These are follow-ups from [RPG-416](https://linear.app/rpgtoolsco/issue/RPG-416)
 
 | Current example | Where the decision belongs on the roadmap |
 |---|---|
-| Three deletes refresh different subsets of the draft cache. Pages and dialogs also choose invalidation for publication | [RPG-421](https://linear.app/rpgtoolsco/issue/RPG-421), [RPG-422](https://linear.app/rpgtoolsco/issue/RPG-422) |
 | Version retention and cleanup cross service and transaction boundaries | [RPG-423](https://linear.app/rpgtoolsco/issue/RPG-423) |
 | [Catalog reads](../../backend/src/repositories/catalog-repository.ts) and language selection feed both previews and saved sheet hydration | [RPG-424](https://linear.app/rpgtoolsco/issue/RPG-424), [RPG-425](https://linear.app/rpgtoolsco/issue/RPG-425) |
 | Stream open loads a full party to select IDs. A roster change can refresh party and room queries through separate callbacks | [RPG-426](https://linear.app/rpgtoolsco/issue/RPG-426), [RPG-427](https://linear.app/rpgtoolsco/issue/RPG-427) |

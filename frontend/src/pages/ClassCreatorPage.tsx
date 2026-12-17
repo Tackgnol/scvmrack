@@ -1,8 +1,10 @@
+import { ClassAccess } from "@/components/templates/ClassAccess/ClassAccess";
 import { ClassCreatorVisit } from "@/components/organisms/class-creator/ClassCreatorVisit/ClassCreatorVisit";
-import { Page, Stamp, Title } from "@/pages/gmPages.styles";
+import { Page, Stamp, Title } from "@/theme/gm.styles";
 import { Seo } from "@/seo/Seo";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { isInvalidOptionalId } from "./classRouteId";
 
 /** `/gm/classes/new` forges a class from blank; `/gm/classes/$classId` edits one of the GM's own. */
 export function ClassCreatorPage() {
@@ -13,6 +15,11 @@ export function ClassCreatorPage() {
   const { classId, draftId } = useParams({ strict: false }) as { classId?: string; draftId?: string };
   const id = classId ? Number(classId) : null;
   const draft = draftId ? Number(draftId) : null;
+
+  if (isInvalidOptionalId(id) || isInvalidOptionalId(draft)) {
+    return <Page>{t("classDetail.notFound", "Class not found.")}</Page>;
+  }
+
   let title: string;
   let path: string;
   if (draft !== null) {
@@ -39,7 +46,9 @@ export function ClassCreatorPage() {
         <Title component="h1">
           {title}
         </Title>
-        <ClassCreatorVisit key={path} id={id} draft={draft} onSaved={onSaved} onDiscarded={onDiscarded} />
+        <ClassAccess>
+          <ClassCreatorVisit key={path} id={id} draft={draft} onSaved={onSaved} onDiscarded={onDiscarded} />
+        </ClassAccess>
       </Page>
     </>
   );

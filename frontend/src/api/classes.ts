@@ -30,17 +30,6 @@ export type AbilityTableRowDraft = AbilityTableDraft["rows"][number];
  */
 export type ClassItemDraft = ClassDraft["items"][number];
 export type ClassItemType = ClassItemDraft["type"];
-export const CLASS_ITEM_TYPES = ["weapon", "armor", "gear", "pet"] as const satisfies readonly ClassItemType[];
-
-export const classKeys = {
-  all: () => ["classes"] as const,
-  mine: (locale: string) => ["classes", "mine", locale] as const,
-  one: (id: number) => ["classes", id] as const,
-  detail: (id: number, locale: string) => ["classes", "detail", id, locale] as const,
-  drafts: () => ["classes", "drafts"] as const,
-  draft: (id: number) => ["classes", "drafts", id] as const,
-  creationBan: () => ["classes", "creation-ban"] as const,
-};
 
 const classPath = (id: number) => ({ params: { path: { id } } });
 const draftPath = (draftId: number) => ({ params: { path: { draftId } } });

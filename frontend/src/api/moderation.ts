@@ -10,12 +10,6 @@ export type ModerationLogEntry = ApiOk<"/api/admin/log">[number];
 export type ModerationGround =
   paths["/api/admin/reports/{id}/take-down"]["post"]["requestBody"]["content"]["application/json"]["ground"];
 
-export const moderationKeys = {
-  reports: ["moderation", "reports"] as const,
-  log: ["moderation", "log"] as const,
-  creationBan: (userId: string) => ["moderation", "creation-ban", userId] as const,
-};
-
 const userPath = (userId: string) => ({ params: { path: { userId } } });
 const reportPath = (id: string) => ({ params: { path: { id } } });
 

@@ -1,9 +1,9 @@
 import { ReportClassReference } from '@/components/molecules/report/ReportClassReference/ReportClassReference';
-import { classKeys, getClassDetail } from "@/api/classes";
+import { useClassReference } from "@/features/classes/useClassQueries";
 import { REPORT_REASONS, type ReportReason } from "@/api/reports";
 import { getApiLocale } from "@/hooks/utils";
 import { APPEAL_ADDRESS } from "@/legal/contact";
-import { CardAction } from "@/pages/gmPages.styles";
+import { CardAction } from "@/theme/gmCardAction.styles";
 import { partyColors } from "@/theme/partyTokens";
 import {
   getUserFacingApiErrorMessage,
@@ -22,7 +22,6 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -60,12 +59,7 @@ export function ReportForm({
   const [editingClass, setEditingClass] = useState(!initialClassId);
   const locale = getApiLocale(i18n.language);
   const referencedId = parseClassReference(values.classReference ?? "");
-  const knownClass = useQuery({
-    queryKey: classKeys.detail(referencedId ?? 0, locale),
-    queryFn: () => getClassDetail(referencedId ?? 0, locale),
-    enabled: referencedId !== null,
-    retry: false,
-  });
+  const knownClass = useClassReference(referencedId, locale);
   const className = knownClass.data ? localizedText(knownClass.data.draft.name, locale) : undefined;
   const unreportable =
     knownClass.data?.reportable === false ||

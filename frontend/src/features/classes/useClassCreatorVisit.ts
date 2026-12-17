@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useAuth } from "@/hooks/useAuth";
-import { classKeys, getClass, getClassDraft, getMyCreationBan, listClassDrafts, type StoredClassDraft } from "@/api/classes";
+import { getClass, getClassDraft, getMyCreationBan, listClassDrafts, type StoredClassDraft } from "@/api/classes";
+import { classKeys } from "./classKeys";
 
 export function useDraftForClass(classId: number) {
   return useQuery({
@@ -47,20 +47,13 @@ function useDraftVisit(id: number | null) {
 }
 
 export function useClassCreatorVisit(id: number | null, draft: number | null) {
-  const { isAuthenticated, isLoading } = useAuth();
-  const visit = useDraftVisit(isAuthenticated ? draft : null);
+  const visit = useDraftVisit(draft);
   const needsPermission = visit.kind === "new" || (visit.kind === "resume" && visit.record.classId === null);
   const permission = useQuery({
     queryKey: classKeys.creationBan(),
     queryFn: getMyCreationBan,
-    enabled: isAuthenticated && id === null && needsPermission,
+    enabled: id === null && needsPermission,
   });
-  if (isLoading) {
-    return { kind: "loading" } as const;
-  }
-  if (!isAuthenticated) {
-    return { kind: "login" } as const;
-  }
   if (id !== null) {
     return { kind: "edit", id } as const;
   }

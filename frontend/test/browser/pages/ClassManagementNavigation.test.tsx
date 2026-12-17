@@ -3,7 +3,8 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Link, 
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { classKeys, createClassDraft, deleteClassDraft, getClass, getClassDraft, getMyCreationBan, listClassDrafts, listMyClasses, saveClass, updateClassDraft, type OwnClassSummary, type SavedClass, type StoredClassDraft } from '@/api/classes';
+import { createClassDraft, deleteClassDraft, getClass, getClassDraft, getMyCreationBan, listClassDrafts, listMyClasses, saveClass, updateClassDraft, type OwnClassSummary, type SavedClass, type StoredClassDraft } from '@/api/classes';
+import { classKeys } from '@/features/classes/classKeys';
 import { blankDraft } from '@/components/organisms/class-creator/creatorShared.utils';
 import { ClassesPage } from '@/pages/ClassesPage';
 import { ClassCreatorPage } from '@/pages/ClassCreatorPage';
@@ -59,11 +60,18 @@ it('discovers and resumes an autosaved new draft through normal navigation (RPG-
   await expect.element(page.getByRole('textbox', { name: 'Class name', exact: true })).toHaveValue('Ash Navigator');
 });
 
-it('edits the latest saved version after returning to My classes (RPG-324)', async () => {
+it.each(['saved', 'offline'])('opens the returned class version after a %s autosave (RPG-324)', async autosave => {
   const draft = { ...blankDraft(), name: { en: 'Ash Navigator', pl: '' }, description: { en: 'Follow the ash road.', pl: '' }, origins: [{ en: 'A burnt chapel', pl: '' }] };
   const earlier: SavedClass = { id: 16, version: 1, status: 'active', playingCount: 1, takenDownAt: null, takedownReason: null, draft };
   const summary: OwnClassSummary = { id: 16, lineageId: 'navigator', name: 'Ash Navigator', description: 'Follow the ash road.', languages: ['en'], visibility: 'private', status: 'active', originCount: 1, takenDownAt: null, takedownReason: null, everPublished: false };
   vi.mocked(listMyClasses).mockResolvedValue([summary]);
+  if (autosave === 'saved') {
+    vi.mocked(createClassDraft).mockImplementationOnce(async input => ({
+      id: 33, classId: 16, draft: input.draft, revision: 1, updatedAt: '2026-10-23T12:00:00Z', expiresAt: '2027-01-21T12:00:00Z',
+    }));
+  } else {
+    vi.mocked(createClassDraft).mockRejectedValueOnce(new Error('offline'));
+  }
   vi.mocked(getClass).mockImplementation(async id => id === 16 ? earlier : { ...earlier, id: 17, version: 2, draft: { ...draft, name: { en: 'Ash Navigator II', pl: '' } } });
   vi.mocked(saveClass).mockImplementation(async input => {
     vi.mocked(listMyClasses).mockResolvedValue([{ ...summary, id: 17, name: 'Ash Navigator II' }]);
@@ -75,6 +83,18 @@ it('edits the latest saved version after returning to My classes (RPG-324)', asy
   await userEvent.click(page.getByRole('button', { name: /Test roll & save/ }).first());
   await userEvent.click(page.getByRole('button', { name: 'Save class', exact: true }));
   await expect.poll(() => router.state.location.pathname).toBe('/gm/classes/17');
+  await expect.element(page.getByRole('textbox', { name: 'Class name', exact: true })).toHaveValue('Ash Navigator II');
+  expect({
+    reads: vi.mocked(getClass).mock.calls,
+    writes: vi.mocked(saveClass).mock.calls.map(([input]) => input.draftId),
+    drafts: vi.mocked(listClassDrafts).mock.calls.length,
+    permissions: vi.mocked(getMyCreationBan).mock.calls.length,
+  }).toEqual({
+    reads: [[16]],
+    writes: [autosave === 'saved' ? 33 : undefined],
+    drafts: autosave === 'saved' ? 2 : 1,
+    permissions: 0,
+  });
   await userEvent.click(page.getByRole('link', { name: 'My classes', exact: true }));
   await expect.element(page.getByRole('link', { name: 'Edit Ash Navigator II', exact: true })).toHaveAttribute('href', '/gm/classes/17');
   await userEvent.click(page.getByRole('link', { name: 'Edit Ash Navigator II', exact: true }));
@@ -351,4 +371,24 @@ it.each(['refresh', 'close'])('clears history as soon as discard commits, then a
   await expect.poll(() => router.state.location.pathname).toBe('/gm/classes');
   expect(deleteClassDraft).toHaveBeenCalledExactlyOnceWith(14);
   expect(createClassDraft).not.toHaveBeenCalled();
+});
+
+it('never redirects away from My classes when the previous editor finishes saving', async () => {
+  const draft = { ...blankDraft(), name: { en: 'Ink Keeper', pl: '' }, description: { en: 'A scribe.', pl: '' }, origins: [{ en: 'A library', pl: '' }] };
+  const saved: SavedClass = { id: 7, version: 1, status: 'active', playingCount: 1, takenDownAt: null, takedownReason: null, draft };
+  vi.mocked(getClass).mockResolvedValue(saved);
+  let finish!: () => void;
+  vi.mocked(saveClass).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ ...saved, id: 8, version: 2, savedRefs: {} });
+  }));
+  const { router, client } = await openManagement('/gm/classes/7');
+  await userEvent.click(page.getByRole('button', { name: /Test roll & save/ }).first());
+  await userEvent.click(page.getByRole('button', { name: 'Save class', exact: true }));
+  await expect.poll(() => saveClass).toHaveBeenCalledTimes(1);
+  await router.navigate({ to: '/gm/classes' });
+  await expect.element(page.getByRole('heading', { name: 'My classes', exact: true })).toBeVisible();
+  finish();
+  await expect.poll(() => client.isMutating()).toBe(0);
+  expect(client.getQueryData(classKeys.one(8))).toMatchObject({ id: 8, version: 2 });
+  expect(router.state.location.pathname).toBe('/gm/classes');
 });

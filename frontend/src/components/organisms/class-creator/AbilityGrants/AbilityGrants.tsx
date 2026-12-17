@@ -1,10 +1,11 @@
-import { CLASS_ITEM_TYPES, type ClassItemType } from "@/api/classes";
+import type { ClassItemType } from "@/api/classes";
 import type { ItemSearchHit } from "@/hooks/useEquipmentSearch";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CatalogGrantPicker } from "../CatalogGrantPicker/CatalogGrantPicker";
 import { LinkLine, SmallAction, Stack } from "../creatorShared.styles";
 import {
+  CLASS_ITEM_TYPES,
   fieldId,
   granterOf,
   itemStamp,

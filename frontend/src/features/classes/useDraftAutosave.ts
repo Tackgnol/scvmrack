@@ -1,3 +1,4 @@
+import { currentOwner } from "@/auth/sessionOwner";
 import {
   createClassDraft,
   getClassDraft,
@@ -55,6 +56,7 @@ async function requestPersist(
 /** Keeps a private server draft in sync after an idle second, retrying while offline. */
 export function useDraftAutosave({ classId, draft, revision, initialDraft, replaceDraft }: UseDraftAutosaveInput) {
   const queryClient = useQueryClient();
+  const [owner] = useState(() => currentOwner(queryClient));
   const removal = useDiscardClassDraft();
   const [discardPending, setDiscardPending] = useState(false);
   const [record, setRecord] = useState<StoredClassDraft | null>(initialDraft);
@@ -98,6 +100,13 @@ export function useDraftAutosave({ classId, draft, revision, initialDraft, repla
     if (latest.current.revision === savedRevision.current || latest.current.revision === refusedRevision.current) {
       return;
     }
+    if (owner !== currentOwner(queryClient)) {
+      const current = recordRef.current;
+      if (current) {
+        writeDraftMirror(current.id, current.revision, latest.current.draft);
+      }
+      return;
+    }
     saving.current = true;
     setState("saving");
     const snapshot = latest.current;
@@ -109,7 +118,7 @@ export function useDraftAutosave({ classId, draft, revision, initialDraft, repla
     pendingWrite.current = null;
     if (completedRevision.current !== null && completedRevision.current >= snapshot.revision) {
       // A save or discard finished during this write; ignore the obsolete revision.
-      if (result.saved && !previous) {
+      if (result.saved && !previous && owner === currentOwner(queryClient)) {
         await deleteDraft(queryClient, result.saved.id).then(() => refreshDrafts(queryClient)).catch(() => undefined);
       }
       saving.current = false;
@@ -152,7 +161,7 @@ export function useDraftAutosave({ classId, draft, revision, initialDraft, repla
     if (latest.current.revision !== snapshot.revision && !conflict.current) {
       void persist();
     }
-  }, [classId, queryClient]);
+  }, [classId, owner, queryClient]);
 
   useEffect(() => {
     if (revision === 0 || (completedRevision.current !== null && revision <= completedRevision.current)) {
@@ -190,9 +199,12 @@ export function useDraftAutosave({ classId, draft, revision, initialDraft, repla
       if (pending) {
         return pending.then(refreshDraftList);
       }
+      if (owner !== currentOwner(queryClient)) {
+        return Promise.resolve();
+      }
       return refreshDrafts(queryClient).catch(() => undefined);
     });
-  }, [persist, queryClient]);
+  }, [owner, persist, queryClient]);
 
   const loadNewer = useCallback(async () => {
     if (!recordRef.current) {
@@ -226,6 +238,9 @@ export function useDraftAutosave({ classId, draft, revision, initialDraft, repla
       const pending = await pendingWrite.current;
       if (pending && !pending.saved && (isClientError(pending.error) || !recordRef.current)) {
         throw pending.error;
+      }
+      if (owner !== currentOwner(queryClient)) {
+        return false;
       }
       if (conflict.current) {
         throw new Error("Resolve the draft conflict before discarding");

@@ -1,11 +1,9 @@
-import { disputeClassDecision } from "@/api/classes";
-import { moderationKeys } from "@/api/moderation";
+import { useClassDispute } from "@/features/moderation/useClassModeration";
 import MorkBorgModal, { ModalButton } from "@/components/molecules/modal/MorkBorgModal";
 import { APPEAL_ADDRESS } from "@/legal/contact";
 import { useSnackbar } from "@/SnackbarContext/SnackbarProvider";
 import { getUserFacingApiErrorMessage } from "@/utils/errorUtils";
 import { Alert, TextField, Typography } from "@mui/material";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { DisputeDialogProps } from "./DisputeDialog.models";
@@ -15,13 +13,14 @@ export function DisputeDialog({ classId, onClose }: DisputeDialogProps) {
   const { t } = useTranslation();
   const { showSuccess } = useSnackbar();
   const [text, setText] = useState("");
-  const queryClient = useQueryClient();
-  const dispute = useMutation({
-    mutationFn: disputeClassDecision,
+  const dispute = useClassDispute();
+  const close = () => {
+    if (!dispute.isPending) {
+      onClose();
+    }
+  };
+  const submit = () => dispute.mutate({ id: classId, text }, {
     onSuccess: () => {
-      // A disputed report rejoins the moderation queue.
-      void queryClient.invalidateQueries({ queryKey: moderationKeys.reports });
-      setText("");
       onClose();
       showSuccess(t("classes.disputeSent", "Dispute sent. A person will review it and answer by email."));
     },
@@ -29,19 +28,19 @@ export function DisputeDialog({ classId, onClose }: DisputeDialogProps) {
 
   return (
     <MorkBorgModal
-      open={classId !== null}
-      onClose={onClose}
+      open
+      onClose={close}
       title={t("classes.disputeTitle", "Dispute this decision")}
       maxWidth="xs"
       actions={
         <>
-          <ModalButton variant="secondary" onClick={onClose}>
+          <ModalButton variant="secondary" disabled={dispute.isPending} onClick={close}>
             {t("actions.cancel", "Cancel")}
           </ModalButton>
           <ModalButton
             variant="primary"
             disabled={!text.trim() || dispute.isPending}
-            onClick={() => classId !== null && dispute.mutate({ id: classId, text })}
+            onClick={submit}
           >
             {t("classes.submitDispute", "Send dispute")}
           </ModalButton>

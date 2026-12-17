@@ -16,6 +16,8 @@ import type {
   GrantSlot,
 } from "./creatorShared.models";
 
+export const CLASS_ITEM_TYPES = ["weapon", "armor", "gear", "pet"] as const satisfies readonly ClassItemType[];
+
 // Mirrors backend/src/lib/class-draft.ts so the creator can warn as the GM types; the server enforces them
 // and backendParity.test.ts fails if the two drift.
 export const LIMIT_LIST = 20;

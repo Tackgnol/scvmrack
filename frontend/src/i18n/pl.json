@@ -1792,6 +1792,7 @@
     "title": "Moje klasy",
     "forge": "Wykuj klasę",
     "loginRequired": "Musisz być zalogowany, żeby wykuwać klasy.",
+    "sessionFailed": "Nie udało się sprawdzić sesji. Sprawdź połączenie i spróbuj ponownie.",
     "empty": "Brak klas. Wykuj jedną, a potem włącz ją w puli drużyny.",
     "languages": { "en": "angielski", "pl": "polski" },
     "visibility": {

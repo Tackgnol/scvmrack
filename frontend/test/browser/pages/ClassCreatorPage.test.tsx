@@ -12,7 +12,6 @@ import { useParams } from "@tanstack/react-router";
 
 vi.mock("@/seo/Seo", () => ({ Seo: () => null }));
 vi.mock("@/api/classes", () => ({
-  classKeys: { draft: (id: number) => ["draft", id], one: (id: number) => ["class", id], creationBan: () => ["creation-ban"] },
   getClass: vi.fn(),
   getClassDraft: vi.fn(),
   listClassDrafts: vi.fn(),
@@ -31,10 +30,33 @@ function renderPage(queryClient = new QueryClient({ defaultOptions: { queries: {
   );
 }
 
-describe("ClassCreatorPage creation bans", () => {
+describe("ClassCreatorPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(useAuth).mockReturnValue({ isAuthenticated: true, isLoading: false } as never);
+  });
+
+  it.each([
+    { classId: "0" },
+    { classId: "1.5" },
+    { draftId: "abc" },
+    { draftId: "9007199254740992" },
+  ])("rejects invalid route IDs before opening the editor (%o)", async params => {
+    vi.mocked(useParams).mockReturnValue(params as never);
+    await renderPage();
+    await expect.element(page.getByText("Class not found.")).toBeVisible();
+    expect(useAuth).not.toHaveBeenCalled();
+    expect(getClassDraft).not.toHaveBeenCalled();
+    expect(getMyCreationBan).not.toHaveBeenCalled();
+  });
+
+  it("waits for authentication before starting a resumed draft", async () => {
+    vi.mocked(useAuth).mockReturnValue({ isAuthenticated: true, isLoading: true } as never);
+    vi.mocked(useParams).mockReturnValue({ draftId: "5" } as never);
+    await renderPage();
+    await expect.element(page.getByRole("progressbar")).toBeVisible();
+    expect(getClassDraft).not.toHaveBeenCalled();
+    expect(getMyCreationBan).not.toHaveBeenCalled();
   });
 
   it("explains a ban and does not open a new-class editor", async () => {
