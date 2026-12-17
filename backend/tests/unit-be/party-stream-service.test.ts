@@ -160,3 +160,11 @@ test('an empty party yields an empty snapshot and no presence', async () => {
   assert.ok(result.ok);
   assert.deepEqual(result.value, { characterIds: [], presenceCharacterId: null });
 });
+
+test('an unauthenticated caller is refused the same way as a stranger', async () => {
+  const result = await service().openStream({ session: null, id: PARTY_ID });
+
+  assert.ok(!result.ok);
+  assert.equal(result.error.statusCode, 404);
+  assert.equal(result.error.code, 'PARTY_NOT_FOUND');
+});
