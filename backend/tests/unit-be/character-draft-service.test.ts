@@ -35,7 +35,7 @@ const fakeCharacterData = {
   equippedArmor: null,
 };
 
-mock.module('../../src/lib/class-translations.js', {
+mock.module('../../src/services/class-translations.js', {
   namedExports: {
     // The rows these tests use already carry their text.
     translatedClassTexts: async (_locale: string, rows: Array<{ name: string; description?: string | null; blurb?: string | null }>) =>
@@ -91,7 +91,7 @@ mock.module('../../src/services/character-generation.js', {
   },
 });
 
-mock.module('../../src/lib/get-character-full.js', {
+mock.module('../../src/services/get-character-full.js', {
   namedExports: {
     getCharacterFull: async () => null,
     hydrateCharacterRow: async (row: Record<string, unknown>, locale: string) => {

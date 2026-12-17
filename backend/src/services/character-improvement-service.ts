@@ -6,7 +6,7 @@ import {
   notFound,
   unauthorized,
 } from '../errors.js';
-import { getCharacterFull } from '../lib/get-character-full.js';
+import { getCharacterFull } from './get-character-full.js';
 import {
   hasObrPlayerCharacterAccess,
   type ObrCharacterAccessContext,

@@ -19,10 +19,10 @@ import {
 } from '../repositories/catalog-repository.js';
 import { characterRepository } from '../repositories/character-repository.js';
 import { isNamedItem, snakeToCamel } from '../utils.js';
-import { statToModifier } from './ability-modifiers.js';
+import { statToModifier } from '../lib/ability-modifiers.js';
 import { findTranslationsWithAuthoredFallback } from './class-translations.js';
-import { classAttribution } from './class-attribution.js';
-import { isCustomClassKey, isReportable } from './class-model.js';
+import { classAttribution } from '../lib/class-attribution.js';
+import { isCustomClassKey, isReportable } from '../lib/class-model.js';
 import type { CharacterSheet, SheetAbility } from '../schemas/character.js';
 import type { DraftPreview } from '../schemas/draft.js';
 

@@ -3,10 +3,6 @@ RPG-311 feature-routing frontend/src/hooks/useCurrentCharacter.ts frontend/src/r
 RPG-311 feature-routing frontend/src/hooks/useCurrentCharacter.ts frontend/src/router/navigation.ts#LOGGED_OUT_QUERY_PARAM
 RPG-311 feature-routing frontend/src/hooks/useCurrentCharacter.ts frontend/src/router/navigation.ts#SESSION_EXPIRED_QUERY_PARAM
 RPG-311 feature-routing frontend/src/hooks/useCurrentCharacter.ts frontend/src/router/navigation.ts#hasCurrentSearchParam
-RPG-424 domain-io backend/src/lib/class-translations.ts backend/src/repositories/catalog-repository.ts#catalogRepository
-RPG-425 domain-io backend/src/lib/get-character-full.ts backend/src/repositories/catalog-repository.ts#catalogRepository
-RPG-425 domain-io backend/src/lib/get-character-full.ts backend/src/repositories/character-repository.ts#characterRepository
-RPG-425 domain-io backend/src/lib/get-character-full.ts type backend/src/repositories/catalog-repository.ts#AbilityTable
 RPG-427 page-feature frontend/src/pages/JoinPartyPage.tsx frontend/src/hooks/charactersListQuery.ts#fetchCharacterList
 RPG-427 page-feature frontend/src/pages/JoinPartyPage.tsx frontend/src/hooks/charactersListQuery.ts#fetchCharacterList@68039f1049ad
 RPG-427 page-feature frontend/src/pages/JoinPartyPage.tsx frontend/src/hooks/useAuth.ts#useAuth

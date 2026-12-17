@@ -283,7 +283,7 @@ mock.module('../../src/services/character-generation.js', {
   },
 });
 
-mock.module('../../src/lib/get-character-full.js', {
+mock.module('../../src/services/get-character-full.js', {
   namedExports: {
     getCharacterFull: async () => {
       if (state.fullError) {

@@ -218,7 +218,7 @@ mock.module('../../src/lib/generate-character.js', {
     },
   },
 });
-mock.module('../../src/lib/get-character-full.js', {
+mock.module('../../src/services/get-character-full.js', {
   namedExports: {
     hydrateCharacterRow: async (row: Record<string, unknown>) => ({
       ...row,

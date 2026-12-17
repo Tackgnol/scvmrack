@@ -1,6 +1,6 @@
 import { notFound, unauthorized } from '../errors.js';
 import { roomParticipationRepository } from '../repositories/room-participation-repository.js';
-import { getCharacterFull } from '../lib/get-character-full.js';
+import { getCharacterFull } from './get-character-full.js';
 import type { CharacterSheet } from '../schemas/character.js';
 import { characterRepository } from '../repositories/character-repository.js';
 import {

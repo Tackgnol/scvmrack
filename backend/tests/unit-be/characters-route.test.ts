@@ -256,7 +256,7 @@ mock.module('../../src/services/party-class-pool-service.js', {
   },
 });
 
-mock.module('../../src/lib/get-character-full.js', {
+mock.module('../../src/services/get-character-full.js', {
   namedExports: {
     getCharacterFull: async (id: string, locale: string) => {
       getFullCalls.push({ id, locale });

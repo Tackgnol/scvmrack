@@ -13,7 +13,7 @@ import {
   resolvePartyClassPool,
   type PartyClassPool,
 } from './party-class-pool-service.js';
-import { getCharacterFull } from '../lib/get-character-full.js';
+import { getCharacterFull } from './get-character-full.js';
 import type { CharacterSheet } from '../schemas/character.js';
 import { hydrateInventoryUses } from './inventory-uses.js';
 import {

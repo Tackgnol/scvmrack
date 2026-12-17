@@ -297,7 +297,7 @@ mock.module('../../src/repositories/catalog-repository.js', {
   namedExports: { catalogRepository: catalogRepositoryMock },
 });
 
-const { getCharacterFull, hydrateCharacterRow } = await import('../../src/lib/get-character-full.js');
+const { getCharacterFull, hydrateCharacterRow } = await import('../../src/services/get-character-full.js');
 const { CharacterSchema } = await import('../../src/schemas/character.js');
 
 test('getCharacterFull returns null for a missing character', async () => {

@@ -5,7 +5,7 @@ import {
 } from '../lib/class-limits.js';
 import { catalogGrantProblems, catalogGrants, replaceableVersions } from '../lib/class-save.js';
 import { DAY_MS } from '../lib/time.js';
-import { translatedClassTexts } from '../lib/class-translations.js';
+import { translatedClassTexts } from './class-translations.js';
 import { classAttribution } from '../lib/class-attribution.js';
 import { isModerationAdmin } from './moderation-admin.js';
 import {
@@ -16,7 +16,7 @@ import {
 import { type SupportedLocale } from '../config/locales.js';
 import { randomSectionSeeds, seededRollerFor } from '../lib/draft-seeds.js';
 import { rollCharacter } from '../lib/generate-character.js';
-import { hydrateCharacterRow } from '../lib/get-character-full.js';
+import { hydrateCharacterRow } from './get-character-full.js';
 import type { DraftPreview } from '../schemas/draft.js';
 import { apiError, badRequest, conflict, notFound, unauthorized } from '../errors.js';
 import {

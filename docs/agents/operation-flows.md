@@ -68,7 +68,7 @@ sequenceDiagram
     E->>S: PATCH B with a new saveId
 ```
 
-[PATCH](../../backend/src/routes/characters/index.ts#L386) → `createCharacterService.update` → [characterRepository.update](../../backend/src/repositories/character-repository.ts#L199). The transaction checks the expected version when supplied. A replay skips the second [party announcement](../../backend/src/services/character-events.ts). [getCharacterFull](../../backend/src/lib/get-character-full.ts) returns the localized sheet. The editor marks other locales stale, protects a newer cached copy when the queue is empty and avoids a competing detail GET on ordinary success.
+[PATCH](../../backend/src/routes/characters/index.ts#L386) → `createCharacterService.update` → [characterRepository.update](../../backend/src/repositories/character-repository.ts#L199). The transaction checks the expected version when supplied. A replay skips the second [party announcement](../../backend/src/services/character-events.ts). [getCharacterFull](../../backend/src/services/get-character-full.ts) returns the localized sheet. The editor marks other locales stale, protects a newer cached copy when the queue is empty and avoids a competing detail GET on ordinary success.
 
 - Network or 5xx failures retain the exact request through bounded retries and manual Retry. A 401 holds it for explicit recovery. A 429 does not enter the automatic retry loop.
 - A 409 clears and halts the queue before marking the detail stale. Replaying a positional edit against reordered inventory would change the wrong item. A 404 also halts and clears. [Navigation](../../frontend/src/hooks/useCharacterNavigationGuard.ts) uses `flushBeforeLeaving`. Unmount flushes the debounce.
@@ -129,6 +129,10 @@ sequenceDiagram
 - The [creator visit](../../frontend/src/features/classes/useClassCreatorVisit.ts) keeps its initial editor input while the consumed query is removed. A failed background class read shows a warning while the editor keeps its current data and history. Only the still-mounted visit leaves the consumed URL after a successful refresh or explicit dismissal. A stale completion cannot navigate away from another draft.
 
 [Autosave tests](../../frontend/test/unit/classCreator/useDraftAutosave.test.ts) cover write ordering and recovery. [Navigation tests](../../frontend/test/browser/pages/ClassManagementNavigation.test.tsx) check the prompt, cache and URL after deferred requests settle.
+
+### Catalog reads
+
+Previously the language rules fetched their own rows. Now the [translation service](../../backend/src/services/class-translations.ts) loads one batch for class lists and pools. [Selection](../../backend/src/lib/class-translations.ts) keeps the input order, prefers the requested locale, then the authored language if the class lacks that locale, then the stored name or a null description. Sheets and improvements request only missing keys on the second pass. Catalog errors propagate to the calling operation without a partial result.
 
 ### Save and publication
 

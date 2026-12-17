@@ -16,7 +16,7 @@ import {
   type SpecialtySlot,
 } from '../lib/getting-better.js';
 import { stableStringify } from '../lib/stable-json.js';
-import { findTranslationsWithAuthoredFallback } from '../lib/class-translations.js';
+import { findTranslationsWithAuthoredFallback } from './class-translations.js';
 import { byClassOrder } from '../lib/ability-order.js';
 import {
   characterImprovementRepository,

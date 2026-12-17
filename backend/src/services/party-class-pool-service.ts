@@ -1,6 +1,6 @@
 import { apiError, badRequest, notFound, unauthorized, type ApiHttpError } from '../errors.js';
 import { byLineage, classNotAvailable, mayOffer, type ClassVersionRef } from '../lib/class-model.js';
-import { translatedClassTexts } from '../lib/class-translations.js';
+import { translatedClassTexts } from './class-translations.js';
 import { isValidUUID } from '../utils.js';
 import { classPoolRepository, type PartyPoolRow } from '../repositories/class-pool-repository.js';
 import type { ClassPoolView } from '../schemas/party.js';
