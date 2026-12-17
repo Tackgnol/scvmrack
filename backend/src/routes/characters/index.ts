@@ -24,14 +24,14 @@ import {
 } from '../../schemas/character-improvement.js';
 import type { ImprovementDraft } from '../../lib/getting-better.js';
 import { sendServiceError } from '../../errors.js';
-import { readObrCharacterAccessHeaders } from '../../lib/obr-character-access.js';
+import { readObrCharacterAccessHeaders } from '../../http/obr-character-access.js';
 import { createCharacterDraftService } from '../../services/character-draft-service.js';
 import {
     createCharacterImprovementService,
     type ImprovementRerollSection,
 } from '../../services/character-improvement-service.js';
 import { createCharacterService } from '../../services/character-service.js';
-import { limitMax } from '../../lib/rate-limits.js';
+import { limitMax } from '../../http/rate-limits.js';
 
 // A date-time is sent from a Date (list rows) or an ISO string (hydrated sheets); both serialize the same.
 type CharacterTypeProvider = JsonSchemaToTsProvider<{

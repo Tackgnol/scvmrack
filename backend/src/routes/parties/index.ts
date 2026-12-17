@@ -24,7 +24,7 @@ import { createPartyClassPoolService } from '../../services/party-class-pool-ser
 import { createPartyService } from '../../services/party-service.js';
 import type { PartyEvent } from '../../plugins/party-bus.js';
 import partyEnemies from './enemies.js';
-import { limitMax } from '../../lib/rate-limits.js';
+import { limitMax } from '../../http/rate-limits.js';
 
 function encodeSse(event: PartyEvent): string {
   return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;

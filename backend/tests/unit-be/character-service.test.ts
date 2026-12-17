@@ -303,7 +303,7 @@ mock.module('../../src/services/inventory-uses.js', {
   },
 });
 
-mock.module('../../src/lib/obr-character-access.js', {
+mock.module('../../src/services/obr-character-access-service.js', {
   namedExports: {
     hasObrPlayerCharacterAccess: async (
       characterId: string,

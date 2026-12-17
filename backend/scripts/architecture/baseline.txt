@@ -41,8 +41,6 @@ RPG-427 ui-internals frontend/src/pages/PartyCharacterPage.tsx useQueryClient@13
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx @tanstack/react-query#useQueryClient
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx frontend/src/api/characterCache.ts#markCharacterStale
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx useQueryClient@13ce40502515
-RPG-431 domain-io backend/src/lib/obr-character-access.ts backend/src/repositories/obr-bindings-repository.ts#obrBindingsRepository
-RPG-431 route-service backend/src/routes/characters/index.ts backend/src/lib/obr-character-access.ts#readObrCharacterAccessHeaders
 RPG-432 domain-io backend/src/lib/class-attribution.ts type backend/src/lib/class-model.ts#ClassSource -> type @prisma/client#ClassSource
 RPG-432 domain-io backend/src/lib/class-draft.ts type backend/src/lib/class-model.ts#GettingBetterRule -> type @prisma/client#GettingBetterRule
 RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#Class

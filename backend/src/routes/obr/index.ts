@@ -8,7 +8,7 @@ import {
 } from '../../schemas/character.js';
 import { ObrPlayerParamsSchema } from '../../schemas/obr.js';
 import { createObrAssignmentService } from '../../services/obr-assignment-service.js';
-import { limitMax } from '../../lib/rate-limits.js';
+import { limitMax } from '../../http/rate-limits.js';
 import participation from './participation.js';
 import bindings from './bindings.js';
 

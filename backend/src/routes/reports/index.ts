@@ -7,7 +7,7 @@ import {
   ModerationReportResponseSchema,
 } from '../../schemas/moderation.js';
 import { createModerationService } from '../../services/moderation-service.js';
-import { reportLimit } from '../../lib/rate-limits.js';
+import { reportLimit } from '../../http/rate-limits.js';
 
 const reports: FastifyPluginAsync = async (fastify) => {
   const app = fastify.withTypeProvider<JsonSchemaToTsProvider>();

@@ -16,10 +16,8 @@ import {
 import { getCharacterFull } from './get-character-full.js';
 import type { CharacterSheet } from '../schemas/character.js';
 import { hydrateInventoryUses } from './inventory-uses.js';
-import {
-  hasObrPlayerCharacterAccess,
-  type ObrCharacterAccessContext,
-} from '../lib/obr-character-access.js';
+import { hasObrPlayerCharacterAccess } from './obr-character-access-service.js';
+import type { ObrCharacterAccessContext } from '../types/obr-character-access.js';
 import type { CharacterDraft } from '../lib/draft-seeds.js';
 import { normalizeDropLowestAbilities } from '../lib/draft-seeds.js';
 import {
