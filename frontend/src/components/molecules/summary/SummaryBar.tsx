@@ -2,12 +2,10 @@ import { useCharacter } from '@/CharacterContext/CharacterContext.tsx';
 import { Paper, Typography, useMediaQuery } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { customStyles } from '@/theme/morkBorgTheme';
-import {
-  AnimatedNumber,
-  SummaryStatButton,
-  SummaryDetailPopper,
-  SummaryDetailContent,
-} from '@components/index';
+import AnimatedNumber from '@components/atoms/AnimatedNumber';
+import SummaryStatButton from '@components/molecules/SummaryStatButton';
+import SummaryDetailPopper from './SummaryDetailPopper';
+import SummaryDetailContent from './SummaryDetailContent';
 import { useSummaryMetrics } from '@/hooks/useSummaryMetrics';
 import { useSummaryDetailState } from '@/hooks/useSummaryDetailState';
 import { useValuePulse } from '@/hooks/useValuePulse';
