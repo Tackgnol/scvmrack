@@ -10,6 +10,7 @@ type AppSession = {
 } | null;
 
 const PARTY_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const CHARACTER_ID = '11111111-1111-4111-8111-111111111111';
 const promoteCalls: Array<{
   session: AppSession;
   obrRoomId: string;
@@ -28,6 +29,18 @@ const setMiseriesCalls: Array<{
 }> = [];
 
 let currentSession: AppSession = null;
+
+const openStreamCalls: { session: AppSession; id: string }[] = [];
+let openStreamResult: { ok: boolean; value?: unknown; error?: ApiHttpError };
+
+/** What the route asked the party bus to do, so a denied caller can be shown to ask nothing. */
+const bus = {
+  subscribed: [] as string[],
+  snapshots: [] as { partyId: string; characterIds: string[] }[],
+  presence: [] as { partyId: string; characterId: string }[],
+  unsubscribes: 0,
+  unregisters: 0,
+};
 let promoteResult:
   | { ok: true; value: unknown }
   | { ok: false; error: ApiHttpError } = {
@@ -65,6 +78,13 @@ let setMiseriesResult:
 };
 
 function resetState(): void {
+  openStreamCalls.length = 0;
+  openStreamResult = { ok: true, value: { characterIds: [], presenceCharacterId: null } };
+  bus.subscribed.length = 0;
+  bus.snapshots.length = 0;
+  bus.presence.length = 0;
+  bus.unsubscribes = 0;
+  bus.unregisters = 0;
   promoteCalls.length = 0;
   attachRoomCalls.length = 0;
   detachRoomCalls.length = 0;
@@ -146,6 +166,10 @@ mock.module('../../src/services/party-service.js', {
   namedExports: {
     createPartyService: () => ({
       maxMembers: 10,
+      openStream: async (input: { session: AppSession; id: string }) => {
+        openStreamCalls.push(input);
+        return openStreamResult;
+      },
       promoteRoom: async (input: {
         session: AppSession;
         obrRoomId: string;
@@ -203,9 +227,22 @@ async function buildApp() {
   app.decorateRequest('appSession', null);
   app.decorate('partyBus', {
     publish: () => {},
-    subscribe: () => () => {},
-    connectPresence: () => () => {},
-    presenceSnapshot: () => ({}),
+    subscribe: (partyId: string) => {
+      bus.subscribed.push(partyId);
+      return () => {
+        bus.unsubscribes += 1;
+      };
+    },
+    connectPresence: (partyId: string, characterId: string) => {
+      bus.presence.push({ partyId, characterId });
+      return () => {
+        bus.unregisters += 1;
+      };
+    },
+    presenceSnapshot: (partyId: string, characterIds: string[]) => {
+      bus.snapshots.push({ partyId, characterIds });
+      return {};
+    },
   });
   app.addHook('onRequest', async (request) => {
     (request as typeof request & { appSession: AppSession }).appSession =
@@ -485,4 +522,94 @@ test('PUT /:id/miseries rejects values above seven before calling the service', 
   assert.equal(setMiseriesCalls.length, 0);
 
   await app.close();
+});
+
+// ---- GET /:id/stream ----
+
+/** Reads the SSE preamble from a real socket; inject cannot drive a hijacked reply. */
+async function openStream(app: Awaited<ReturnType<typeof buildApp>>, id: string) {
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  const address = app.server.address();
+  const port = typeof address === 'object' && address !== null ? address.port : 0;
+  const aborter = new AbortController();
+  const response = await fetch(`http://127.0.0.1:${port}/${id}/stream`, {
+    signal: aborter.signal,
+  });
+  const reader = response.body?.getReader();
+  const first = reader ? await reader.read() : { value: undefined };
+  return {
+    status: response.status,
+    contentType: response.headers.get('content-type'),
+    firstChunk: new TextDecoder().decode(first.value ?? new Uint8Array()),
+    close: async () => {
+      aborter.abort();
+      await reader?.cancel().catch(() => {});
+    },
+  };
+}
+
+for (const [label, error] of [
+  ['a malformed id', apiError(400, 'INVALID_PARTY_ID', 'Invalid party ID')],
+  ['a missing party', apiError(404, 'PARTY_NOT_FOUND', 'Party not found')],
+  ['a storage failure', apiError(500, 'PARTY_FETCH_FAILED', 'Failed to fetch party')],
+] as const) {
+  test(`GET /:id/stream rejects ${label} with no stream and no presence`, async () => {
+    resetState();
+    openStreamResult = { ok: false, error };
+    const app = await buildApp();
+
+    const response = await app.inject({ method: 'GET', url: `/${PARTY_ID}/stream` });
+
+    assert.equal(response.statusCode, error.statusCode);
+    assert.equal((response.json() as { code: string }).code, error.code);
+    // A denied caller learns nothing: no subscription, no snapshot, no presence.
+    assert.deepEqual(bus.subscribed, []);
+    assert.deepEqual(bus.snapshots, []);
+    assert.deepEqual(bus.presence, []);
+    assert.notEqual(response.headers['content-type'], 'text/event-stream');
+
+    await app.close();
+  });
+}
+
+test('GET /:id/stream registers presence for the character the service named', async (t) => {
+  resetState();
+  openStreamResult = {
+    ok: true,
+    value: { characterIds: [CHARACTER_ID, 'other-character'], presenceCharacterId: CHARACTER_ID },
+  };
+  const app = await buildApp();
+  t.after(() => app.close());
+
+  const stream = await openStream(app, PARTY_ID);
+
+  assert.equal(stream.status, 200);
+  assert.equal(stream.contentType, 'text/event-stream');
+  assert.match(stream.firstChunk, /^: connected/);
+  // Subscribe before the snapshot, so no event published in between is lost.
+  assert.deepEqual(bus.subscribed, [PARTY_ID]);
+  assert.deepEqual(bus.snapshots, [
+    { partyId: PARTY_ID, characterIds: [CHARACTER_ID, 'other-character'] },
+  ]);
+  assert.deepEqual(bus.presence, [{ partyId: PARTY_ID, characterId: CHARACTER_ID }]);
+
+  await stream.close();
+});
+
+test('GET /:id/stream opens without presence when the service names no character', async (t) => {
+  resetState();
+  openStreamResult = {
+    ok: true,
+    value: { characterIds: [CHARACTER_ID], presenceCharacterId: null },
+  };
+  const app = await buildApp();
+  t.after(() => app.close());
+
+  const stream = await openStream(app, PARTY_ID);
+
+  assert.equal(stream.status, 200);
+  assert.deepEqual(bus.snapshots, [{ partyId: PARTY_ID, characterIds: [CHARACTER_ID] }]);
+  assert.deepEqual(bus.presence, []);
+
+  await stream.close();
 });
