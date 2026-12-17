@@ -6,12 +6,12 @@ import type {
   ButtonHTMLAttributes,
   ReactNode,
 } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import BrowserTestProvider from "../BrowserTestProvider";
 import { mockLinkHref } from "../mockLinkHref";
 import i18n, { loadLanguage } from "@/i18n";
 import { ClassesPage } from "@/pages/ClassesPage";
-import { deleteClassDraft, listClassDrafts, listMyClasses, publishClass, removeClass } from "@/api/classes";
+import { disputeClassDecision, deleteClassDraft, listClassDrafts, listMyClasses, publishClass, removeClass } from "@/api/classes";
 import { blankDraft } from "@/components/organisms/class-creator/creatorShared.utils";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -61,6 +61,7 @@ vi.mock("@/api/classes", async (importOriginal) => ({
   listMyClasses: vi.fn(),
   listClassDrafts: vi.fn(),
   deleteClassDraft: vi.fn(),
+  disputeClassDecision: vi.fn(),
   publishClass: vi.fn(),
   removeClass: vi.fn(),
 }));
@@ -235,6 +236,28 @@ describe("ClassesPage", () => {
     }
   });
 
+  it("counts a detached edit draft toward the new-class limit even if the refresh fails", async () => {
+    vi.mocked(listMyClasses).mockResolvedValueOnce([{ id: 9, lineageId: "b", name: "Bog Witch", description: null, languages: ["en"], visibility: "private", status: "active", originCount: 1, takenDownAt: null, takedownReason: null, everPublished: false }]).mockResolvedValue([]);
+    const drafts = [1, 2, 3].map(id => ({
+      id, classId: id === 3 ? 9 : null, draft: blankDraft(), revision: 1,
+      updatedAt: "2026-10-12T00:00:00.000Z", expiresAt: "2027-01-10T00:00:00.000Z",
+    }));
+    vi.mocked(listClassDrafts).mockResolvedValueOnce(drafts).mockRejectedValueOnce(new TypeError("offline"));
+    vi.mocked(removeClass).mockResolvedValueOnce({ archived: false });
+    await renderPage();
+
+    const forge = page.getByRole("link", { name: "Forge a class" });
+    await expect.element(page.getByText(/Unsaved edits to a saved class/)).toBeVisible();
+    await expect.element(forge).toBeVisible();
+    await userEvent.click(page.getByTestId("own-class").getByRole("button", { name: "Remove" }));
+    await userEvent.click(page.getByRole("alertdialog").getByRole("button", { name: "Remove" }));
+    await expect.element(page.getByText(i18n.t("classes.draftLimit"))).toBeVisible();
+    await expect.element(forge).not.toBeInTheDocument();
+    expect(listClassDrafts).toHaveBeenCalledTimes(2);
+    expect(removeClass).toHaveBeenCalledOnce();
+    expect(deleteClassDraft).not.toHaveBeenCalled();
+  });
+
   it("confirms draft discard and class removal with their different consequences", async () => {
     vi.mocked(listClassDrafts).mockResolvedValue([{ id: 3, classId: null, draft: { ...blankDraft(), name: { en: "Unfinished", pl: "" } }, revision: 1, updatedAt: "2026-10-12T00:00:00.000Z", expiresAt: "2027-01-10T00:00:00.000Z" }]);
     vi.mocked(listMyClasses).mockResolvedValue([{ id: 9, lineageId: "b", name: "Bog Witch", description: null, languages: ["en"], visibility: "private", status: "active", originCount: 1, takenDownAt: null, takedownReason: null, everPublished: false }]);
@@ -288,7 +311,7 @@ describe("ClassesPage", () => {
       .not.toBeInTheDocument();
     expect(listMyClasses).not.toHaveBeenCalled();
   });
-  it("shows a moderation decision and appeal link to the class owner", async () => {
+  it("keeps the appeal link and dispute text available after an offline submission", async () => {
     vi.mocked(useAuth).mockReturnValue({
       isAuthenticated: true,
       isGuest: false,
@@ -325,5 +348,23 @@ describe("ClassesPage", () => {
         "href",
         "mailto:scvmrack-appeal@rpgtools.co?subject=Appeal%20class%209",
       );
+    const message = page.getByRole("textbox", { name: "Why should we review this decision?" });
+    const send = page.getByRole("button", { name: "Send dispute" });
+    await userEvent.fill(message, "Please review");
+    vi.mocked(disputeClassDecision).mockRejectedValueOnce(new TypeError("offline"));
+    const online = onlineManager.isOnline();
+    try {
+      onlineManager.setOnline(false);
+      await userEvent.click(send);
+      await expect.poll(() => vi.mocked(disputeClassDecision).mock.calls.length).toBe(1);
+      await expect.element(page.getByText(/Connection failed/)).toBeVisible();
+      await expect.element(send).toBeEnabled();
+      await expect.element(message).toHaveValue("Please review");
+      await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    } finally {
+      onlineManager.setOnline(online);
+    }
+    await expect.element(send).not.toBeInTheDocument();
+    expect(disputeClassDecision).toHaveBeenCalledOnce();
   });
 });

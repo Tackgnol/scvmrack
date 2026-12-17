@@ -17,7 +17,7 @@ import {
   Spinner,
   Stamp,
   Title,
-} from '@/pages/gmPages.styles';
+} from '@/theme/gm.styles';
 import {
   Alert,
   Box,

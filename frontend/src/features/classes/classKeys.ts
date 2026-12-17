@@ -1,5 +1,4 @@
 export const classKeys = {
-  all: () => ["classes"] as const,
   lists: () => ["classes", "mine"] as const,
   mine: (locale: string) => [...classKeys.lists(), locale] as const,
   one: (id: number) => ["classes", id] as const,

@@ -1,7 +1,7 @@
 import { submitPublicReport } from "@/api/reports";
 import { ReportForm } from "@/components/organisms/report/ReportForm/ReportForm";
 import { APPEAL_ADDRESS } from "@/legal/contact";
-import { Lede, Stamp, Title } from "@/pages/gmPages.styles";
+import { Lede, Stamp, Title } from "@/theme/gm.styles";
 import { Seo } from "@/seo/Seo";
 import { Alert, Box, Stack } from "@mui/material";
 import { useMutation } from "@tanstack/react-query";

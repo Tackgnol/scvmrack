@@ -1,4 +1,4 @@
-import { currentOwner } from "./internal/currentOwner";
+import { currentOwner } from "@/auth/sessionOwner";
 import {
   createClassDraft,
   getClassDraft,

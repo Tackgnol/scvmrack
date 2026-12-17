@@ -1765,6 +1765,7 @@
     "title": "My classes",
     "forge": "Forge a class",
     "loginRequired": "You need to be logged in to forge classes.",
+    "sessionFailed": "Could not check your session. Check your connection and try again.",
     "empty": "No classes yet. Forge one, then switch it on in a party's pool.",
     "languages": { "en": "English", "pl": "Polish" },
     "visibility": {

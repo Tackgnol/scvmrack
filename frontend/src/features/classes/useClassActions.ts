@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { publishClass, removeClass, restoreClass, saveClass, testRollClass, unpublishClass, type SavedClassWithRefs } from "@/api/classes";
+import { publishClass, removeClass, restoreClass, saveClass, testRollClass, unpublishClass, type SavedClassWithRefs, type StoredClassDraft } from "@/api/classes";
 import { classKeys } from "./classKeys";
 import { refreshClassPools } from "@/features/classPool/refreshClassPools";
-import { currentOwner } from "./internal/currentOwner";
+import { currentOwner } from "@/auth/sessionOwner";
 
 /** Schedule localized reads after a confirmed write. A refresh failure must never replay it. */
 function refreshCatalog(client: QueryClient, id: number) {
@@ -47,6 +47,16 @@ export function useRestoreClass() {
   return useClassChange(restoreClass, refreshEditor);
 }
 
+/** Mirror ON DELETE SET NULL even if the draft list cannot refresh. */
+function detachClassDraft(client: QueryClient, classId: number) {
+  const list = { queryKey: classKeys.drafts(), exact: true };
+  void client.cancelQueries(list);
+  client.setQueryData<StoredClassDraft[]>(list.queryKey, drafts =>
+    drafts?.map(draft => draft.classId === classId ? { ...draft, classId: null } : draft),
+  );
+  void client.invalidateQueries(list);
+}
+
 export function useRemoveClass() {
   return useClassChange(removeClass, (client, id, { archived }) => {
     if (archived) {
@@ -54,6 +64,7 @@ export function useRemoveClass() {
     } else {
       client.removeQueries({ queryKey: classKeys.one(id), exact: true });
       client.removeQueries({ queryKey: classKeys.details(id) });
+      detachClassDraft(client, id);
     }
   });
 }

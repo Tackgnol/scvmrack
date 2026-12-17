@@ -8,11 +8,8 @@ import {
 } from "@/auth";
 import { trackEvent } from "@/analytics/googleAnalytics";
 import { appHistory } from "@/router/history";
-import {
-  hasCurrentSearchParam,
-  navigateToLoggedOut,
-  SESSION_EXPIRED_QUERY_PARAM,
-} from "@/router/navigation";
+import { navigateToLoggedOut } from "@/router/navigation";
+import { getSessionExpiredSnapshot } from "@/auth/sessionOwner";
 import { clearLastAuthKind, setLastAuthKind } from "@/preferences/lastAuthKind";
 import { synchronizeOwnershipScope } from "@/auth/ownershipScope";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -31,10 +28,6 @@ export interface AuthUser {
 
 const subscribeToHistory = (onStoreChange: () => void): (() => void) => {
   return appHistory.subscribe(() => onStoreChange());
-};
-
-const getSessionExpiredSnapshot = (): boolean => {
-  return hasCurrentSearchParam(SESSION_EXPIRED_QUERY_PARAM);
 };
 
 // Read the invite-route flag from appHistory, the SAME source the rest of the
@@ -164,6 +157,8 @@ export function useAuth(options: UseAuthOptions = {}) {
     error:
       sessionQuery.error ??
       (anonymousBootstrapEnabled ? anonymousBootstrapQuery.error : null),
+    isSessionPaused: sessionQuery.isPaused && sessionData === undefined,
+    retrySession: () => sessionQuery.refetch(),
     isLoading:
       sessionQuery.isLoading ||
       anonymousBootstrapQuery.isFetching ||

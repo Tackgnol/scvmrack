@@ -1,5 +1,5 @@
+import { classPoolKeys } from "@/features/classPool/classPoolKeys";
 import {
-  classPoolKeys,
   getClassPool,
   setPoolClass,
   setPoolClassless,

@@ -1,4 +1,4 @@
-export function isInvalidRouteId(id: number | null): boolean {
+export function isInvalidOptionalId(id: number | null): boolean {
   if (id === null) {
     return false;
   }

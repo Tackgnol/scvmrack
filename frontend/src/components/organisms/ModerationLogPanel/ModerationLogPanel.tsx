@@ -1,13 +1,12 @@
-import { listModerationLog, moderationKeys } from "@/api/moderation";
+import { useModerationLog } from "@/features/moderation/useModerationReports";
 import { getUserFacingApiErrorMessage } from "@/utils/errorUtils";
 import { Alert, Box, Paper, Stack, Typography } from "@mui/material";
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 /** The newest moderation decisions: what was done, to which class, by whom, when and why. */
 export function ModerationLogPanel() {
   const { t } = useTranslation();
-  const log = useQuery({ queryKey: moderationKeys.log, queryFn: listModerationLog });
+  const log = useModerationLog();
 
   return (
     <Paper component="section" aria-labelledby="moderation-log-title" sx={{ p: 2 }}>

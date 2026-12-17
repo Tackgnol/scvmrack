@@ -40,7 +40,6 @@ export function MyClasses() {
   const drafts = draftsQuery.data ?? [];
   const newDraftCount = drafts.filter((draft) => draft.classId === null).length;
   const archivedCount = classes.filter((cls) => cls.status === "archived").length;
-  /** Classes whose leftover drafts can only be discarded: archived or taken down. */
   const lockedClassIds = new Set(classes.filter((cls) => cls.status === "archived" || cls.takenDownAt).map((cls) => cls.id));
   const shownClasses = classes.filter((cls) => (cls.status === "archived") === showArchived);
 

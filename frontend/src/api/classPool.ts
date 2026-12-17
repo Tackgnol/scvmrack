@@ -9,11 +9,6 @@ export type PoolAttribution = NonNullable<PoolClass["attribution"]>;
 export type GettingBetterRule = PoolClass["gettingBetterRule"];
 export type ClassPoolLocale = ApiLocale;
 
-export const classPoolKeys = {
-  pool: (partyId: string, locale: ClassPoolLocale) =>
-    ["party", partyId, "class-pool", locale] as const,
-};
-
 export async function getClassPool(partyId: string, locale: ClassPoolLocale): Promise<ClassPoolView> {
   return unwrapApiResult(
     await client.GET("/api/parties/{id}/class-pool", { params: { path: { id: partyId }, query: { locale } } }),

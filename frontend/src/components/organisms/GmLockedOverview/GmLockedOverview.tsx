@@ -1,6 +1,6 @@
 import { loginUrl } from '@/auth';
 import { PartyCreateForm } from '@/components/organisms/party/PartyCreateForm';
-import { Card, CardAction, CardGrid, CardName, Meta } from '@/pages/gmPages.styles';
+import { Card, CardAction, CardGrid, CardName, Meta } from '@/theme/gm.styles';
 import { Button } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { GmLockedOverviewProps } from './GmLockedOverview.models';

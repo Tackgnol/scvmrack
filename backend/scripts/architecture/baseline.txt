@@ -93,8 +93,6 @@ RPG-432 domain-io backend/src/lib/getting-better-types.ts type backend/src/lib/c
 RPG-432 domain-io backend/src/lib/moderation-model.ts type @prisma/client#ModerationReportReason
 RPG-432 domain-io backend/src/lib/moderation-model.ts type @prisma/client#ModerationReportStatus
 RPG-432 feature-routing frontend/src/hooks/useAuth.ts frontend/src/router/history.ts#appHistory
-RPG-432 feature-routing frontend/src/hooks/useAuth.ts frontend/src/router/navigation.ts#SESSION_EXPIRED_QUERY_PARAM
-RPG-432 feature-routing frontend/src/hooks/useAuth.ts frontend/src/router/navigation.ts#hasCurrentSearchParam
 RPG-432 feature-routing frontend/src/hooks/useAuth.ts frontend/src/router/navigation.ts#navigateToLoggedOut
 RPG-432 feature-routing frontend/src/hooks/useCharacterId.ts frontend/src/router/history.ts#appHistory
 RPG-432 feature-routing frontend/src/hooks/useCharacterId.ts frontend/src/router/navigation.ts#getCurrentCharacterIdParam
@@ -251,10 +249,6 @@ RPG-432 ui-internals frontend/src/components/organisms/Header.tsx frontend/src/a
 RPG-432 ui-internals frontend/src/components/organisms/Header.tsx useQuery@bcc271c0d4a9
 RPG-432 ui-internals frontend/src/components/organisms/LegalChangeBanner/LegalChangeBanner.tsx localStorage@bdb4b996b2a0
 RPG-432 ui-internals frontend/src/components/organisms/LegalChangeBanner/LegalChangeBanner.tsx localStorage@ca5b735cee36
-RPG-432 ui-internals frontend/src/components/organisms/ModerationLogPanel/ModerationLogPanel.tsx @tanstack/react-query#useQuery
-RPG-432 ui-internals frontend/src/components/organisms/ModerationLogPanel/ModerationLogPanel.tsx frontend/src/api/moderation.ts#listModerationLog
-RPG-432 ui-internals frontend/src/components/organisms/ModerationLogPanel/ModerationLogPanel.tsx frontend/src/api/moderation.ts#moderationKeys
-RPG-432 ui-internals frontend/src/components/organisms/ModerationLogPanel/ModerationLogPanel.tsx useQuery@a6ed8541fffa
 RPG-432 ui-internals frontend/src/components/organisms/PrivacyNoticeDrawer.tsx frontend/src/analytics/googleAnalytics.ts#setAnalyticsEnabled
 RPG-432 ui-internals frontend/src/components/organisms/PrivacyNoticeDrawer.tsx frontend/src/privacy/privacyConsent.ts#notifyPrivacyConsentChanged
 RPG-432 ui-internals frontend/src/components/organisms/PrivacyNoticeDrawer.tsx frontend/src/privacy/privacySettings.ts#getPrivacySettings
@@ -274,20 +268,6 @@ RPG-432 ui-internals frontend/src/components/organisms/report/ReportForm/ReportF
 RPG-432 ui-internals frontend/src/obr-entry.tsx @owlbear-rodeo/sdk#*
 RPG-432 ui-internals frontend/src/pages/CharacterCreatePage.tsx frontend/src/api/creationScope.ts#STANDALONE_CREATION_SCOPE
 RPG-432 ui-internals frontend/src/pages/JoinForgePage.tsx frontend/src/auth/index.ts#ensureAnonymousSession
-RPG-432 ui-internals frontend/src/pages/ModerationPage.tsx @tanstack/react-query#useMutation
-RPG-432 ui-internals frontend/src/pages/ModerationPage.tsx @tanstack/react-query#useQuery
-RPG-432 ui-internals frontend/src/pages/ModerationPage.tsx @tanstack/react-query#useQueryClient
-RPG-432 ui-internals frontend/src/pages/ModerationPage.tsx frontend/src/api/moderation.ts#dismissModerationReport
-RPG-432 ui-internals frontend/src/pages/ModerationPage.tsx frontend/src/api/moderation.ts#listOpenModerationReports
-RPG-432 ui-internals frontend/src/pages/ModerationPage.tsx frontend/src/api/moderation.ts#moderationKeys
-RPG-432 ui-internals frontend/src/pages/ModerationPage.tsx frontend/src/api/moderation.ts#removeModerationContent
-RPG-432 ui-internals frontend/src/pages/ModerationPage.tsx frontend/src/api/moderation.ts#restoreModerationReport
-RPG-432 ui-internals frontend/src/pages/ModerationPage.tsx frontend/src/api/moderation.ts#takeDownModerationReport
-RPG-432 ui-internals frontend/src/pages/ModerationPage.tsx invalidateQueries@56e120eabdd3
-RPG-432 ui-internals frontend/src/pages/ModerationPage.tsx invalidateQueries@e91211e60d3a
-RPG-432 ui-internals frontend/src/pages/ModerationPage.tsx useMutation@fac5dc979eaa
-RPG-432 ui-internals frontend/src/pages/ModerationPage.tsx useQuery@768c3ae2e421
-RPG-432 ui-internals frontend/src/pages/ModerationPage.tsx useQueryClient@13ce40502515
 RPG-432 ui-internals frontend/src/pages/ObrAuthDonePage.tsx @tackgnol/rpgtools-shared-auth/client#RpgToolsAuthClientError
 RPG-432 ui-internals frontend/src/pages/ObrAuthDonePage.tsx @tackgnol/rpgtools-shared-auth/client#completeObrAuthHandoff
 RPG-432 ui-internals frontend/src/pages/ObrAuthDonePage.tsx @tanstack/react-query#useQuery
@@ -314,8 +294,3 @@ RPG-432 ui-internals frontend/src/router/history.ts localStorage@1ef1a017c8de
 RPG-432 ui-internals frontend/src/router/index.tsx @tackgnol/rpgtools-shared-auth/client#OBR_AUTH_DONE_PATH
 RPG-432 ui-internals frontend/src/router/layout.tsx frontend/src/privacy/privacySettings.ts#getPrivacySettings
 RPG-432 ui-upward frontend/src/components/obr/ObrLegacyTokenCleanup.tsx frontend/src/pages/CharacterPage.tsx#CharacterPage
-RPG-432 ui-upward frontend/src/components/organisms/GmLockedOverview/GmLockedOverview.tsx frontend/src/pages/gmPages.styles.ts#Card
-RPG-432 ui-upward frontend/src/components/organisms/GmLockedOverview/GmLockedOverview.tsx frontend/src/pages/gmPages.styles.ts#CardAction
-RPG-432 ui-upward frontend/src/components/organisms/GmLockedOverview/GmLockedOverview.tsx frontend/src/pages/gmPages.styles.ts#CardGrid
-RPG-432 ui-upward frontend/src/components/organisms/GmLockedOverview/GmLockedOverview.tsx frontend/src/pages/gmPages.styles.ts#CardName
-RPG-432 ui-upward frontend/src/components/organisms/GmLockedOverview/GmLockedOverview.tsx frontend/src/pages/gmPages.styles.ts#Meta
