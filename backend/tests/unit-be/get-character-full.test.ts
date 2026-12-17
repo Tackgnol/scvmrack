@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
-import type { AbilityTable } from '../../src/repositories/catalog-repository.js';
+import type { AbilityTable } from '../../src/lib/sheet-catalog.js';
 
 type CharacterRow = Record<string, unknown> & {
   id: string;
@@ -875,4 +875,49 @@ test('GM-authored modifier labels survive a matching Book source translation', a
   const authored = result.computedModifiers.find((m) => m.originKey === `class_ability.${abilityKey}`);
   assert.equal(authored?.source, 'Heavy mail');
   assert.equal(authored?.originName, 'Heavy mail');
+});
+
+test('preview never loads a character and batches repeated inventory and abilities', async (t) => {
+  resetFixture();
+  const persisted = t.mock.method(characterRepositoryMock, 'findFullRow');
+  const expected = {
+    findWeaponsByKeys: 1, findArmorsByKeys: 1, findEquipmentByKeys: 1, findPetsByKeys: 1,
+    findClassById: 1, findTranslations: 2, findAbilityTables: 1, findClassAbilityModifiers: 1,
+  };
+  const batches = Object.entries(expected).map(([name, count]) => ({
+    name, count, lookup: t.mock.method(catalogRepositoryMock, name as keyof typeof catalogRepositoryMock),
+  }));
+  const row = { ...fixture.characters[0], id: null };
+  await hydrateCharacterRow(row, 'en');
+  for (const { name, count, lookup } of batches) {
+    assert.equal(lookup.mock.callCount(), count, name);
+  }
+
+  await hydrateCharacterRow({
+    ...row,
+    equipment: Array.from({ length: 20 }, () => ({ key: 'equipment.rope' })),
+    abilities: Array.from({ length: 20 }, () => ({ key: 'abilities.fixed' })),
+  }, 'en');
+  for (const { name, count, lookup } of batches) {
+    assert.equal(lookup.mock.callCount(), count * 2, name);
+  }
+  assert.equal(persisted.mock.callCount(), 0);
+});
+
+test('PATCH and stored armor keys yield identical serialized previews in both locales', async () => {
+  resetFixture();
+  const row = { ...fixture.characters[0], id: null };
+  for (const locale of ['en', 'pl']) {
+    const stored = await hydrateCharacterRow(row, locale);
+    const patch = await hydrateCharacterRow({ ...row, equippedArmor: { key: 'armor.mail', maxTier: 2 } }, locale);
+    assert.equal(JSON.stringify(patch), JSON.stringify(stored));
+  }
+});
+
+test('a failed catalog batch rejects the whole read', async (t) => {
+  resetFixture();
+  t.mock.method(catalogRepositoryMock, 'findAbilityTables', async () => {
+    throw new Error('catalog unavailable');
+  });
+  await assert.rejects(getCharacterFull('character-1', 'pl'), /catalog unavailable/);
 });

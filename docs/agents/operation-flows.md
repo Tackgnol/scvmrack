@@ -68,6 +68,8 @@ sequenceDiagram
     E->>S: PATCH B with a new saveId
 ```
 
+Previously the sheet loader read catalogs while calculating modifiers. Now [getCharacterFull](../../backend/src/services/get-character-full.ts) returns null for a missing saved row. Reads, PATCH replies and Getting Better use the same loader. Drafts supply their own row to `hydrateCharacterRow` without a character lookup. The service batches inventory, ability tables, pinned class and modifier reads in parallel, loads localized text and requests only missing modifier labels. [Sheet assembly](../../backend/src/lib/sheet-assembly.ts) normalizes stored and PATCH inputs, resolves inventory and abilities, calculates encumbrance and difficulty ratings and preserves authored labels. A failed batch rejects hydration and the caller maps the failure. See `get-character-full.test.ts` and `useCharacterEditor.test.ts`.
+
 [PATCH](../../backend/src/routes/characters/index.ts#L386) → `createCharacterService.update` → [characterRepository.update](../../backend/src/repositories/character-repository.ts#L199). The transaction checks the expected version when supplied. A replay skips the second [party announcement](../../backend/src/services/character-events.ts). [getCharacterFull](../../backend/src/services/get-character-full.ts) returns the localized sheet. The editor marks other locales stale, protects a newer cached copy when the queue is empty and avoids a competing detail GET on ordinary success.
 
 - Network or 5xx failures retain the exact request through bounded retries and manual Retry. A 401 holds it for explicit recovery. A 429 does not enter the automatic retry loop.
