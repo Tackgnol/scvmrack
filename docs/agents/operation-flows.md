@@ -122,6 +122,7 @@ sequenceDiagram
 
 [My classes](../../frontend/src/components/organisms/classes/RemovalDialog/RemovalDialog.tsx), the [saved class prompt](../../frontend/src/components/organisms/class-creator/SavedClassCreator/SavedClassCreator.tsx) and the [editor](../../frontend/src/components/organisms/class-creator/ClassCreator/ClassCreator.tsx) use [useDiscardClassDraft](../../frontend/src/features/classes/useDiscardClassDraft.ts). The page supplies navigation callbacks. Removing a class uses a separate mutation.
 
+- The DELETE route passes the session and draft ID to `deleteDraft`. The service rejects a missing or anonymous GM (401). One repository DELETE matches both owner and ID. A match returns 204, a miss returns 404 even for another owner, and an unexpected storage failure returns 500 (`CLASS_DRAFT_DELETE_FAILED`).
 - The editor waits for its pending write and uses the returned ID. While discarding, the timer, queued edits and unmount flush cannot start another write. A stale revision must be resolved first. A 429 stops automatic retries of that revision.
 - A failed DELETE leaves the server record and local recovery copy available for another attempt. Autosave resumes any queued edit against the latest returned revision. A 404 with `DRAFT_NOT_FOUND` means the draft is already gone. If the session expires during a write, the last edit of an existing draft is kept against the server revision. Reopening restores it only if the revision still matches. A first POST that never returned an ID has no server record to attach a recovery copy to.
 - After DELETE commits, the operation clears the browser copy, removes the exact detail, cancels an outstanding list read and filters that draft from the cached list. The editor resets its content and undo history before the operation invalidates the exact list and awaits active readers. A failed refresh offers a list-only retry or Close. Class details, other draft details and creation permission stay untouched.
@@ -130,6 +131,10 @@ sequenceDiagram
 [Autosave tests](../../frontend/test/unit/classCreator/useDraftAutosave.test.ts) cover write ordering and recovery. [Navigation tests](../../frontend/test/browser/pages/ClassManagementNavigation.test.tsx) check the prompt, cache and URL after deferred requests settle.
 
 ### Save and publication
+
+The PUT route passes the session, class ID, draft and optional draft ID to `update`. After validation and owner, latest, takedown and archive checks, `saveAsCurrent` locks the lineage then the version and rechecks takedown. A played or reported version forks. New rolls follow the latest version and existing sheets keep their IDs. An unused, unreported version changes in place. Pruning runs in the same transaction. A rollback skips cleanup.
+
+Both POST and PUT call `finishSave` **after commit**. It reloads the version, clears linked drafts for both IDs on PUT, then discards the supplied draft if present. All deletes are owner-scoped. A missing draft is harmless. An unexpected reload or cleanup error stops the sequence and returns 500 (`CLASS_SAVE_FAILED`). The version and earlier deletes remain committed. The client skips success reconciliation, so check the saved class before retrying.
 
 [Class actions](../../frontend/src/features/classes/useClassActions.ts) call the typed client. A confirmed write schedules active readers to refresh and marks inactive ones stale. A failed refresh never repeats the write. Failed mutations leave the UI open for correction or retry. Late saves check the current account before writing any data. Only a mounted editor with no newer edits navigates.
 

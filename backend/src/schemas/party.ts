@@ -1,6 +1,7 @@
 // JSON schema definitions for the party routes. Mirrors the shape used by the
 // character schemas: shared params/bodies, an error schema reused per route.
 
+import { POOL_GROUPS } from '../lib/class-pool-groups.js';
 import { PARTY_NAME_MAX_LENGTH } from '../config/party.js';
 import type { FromSchema } from 'json-schema-to-ts';
 import { SUPPORTED_LOCALES } from '../config/locales.js';
@@ -9,9 +10,6 @@ import { GETTING_BETTER_RULES } from '../lib/class-model.js';
 import { NO_NULL_BYTE_PATTERN } from './character.js';
 
 export { ErrorSchema } from './character.js';
-
-/** Where a pooled class comes from, in the order the GM's pool view lists them. */
-export const POOL_GROUPS = ['book', 'zine', 'rack', 'mine', 'public'] as const;
 
 export const PartyIdParamsSchema = {
   type: 'object',

@@ -1,12 +1,12 @@
 import type { PoolCatalogRow } from '../repositories/class-pool-repository.js';
 import { byLineage, mayOffer } from '../lib/class-model.js';
-import {
-  POOL_GROUPS,
-  type ClassPoolView,
-  type PoolAttribution,
-  type PoolClass,
-  type PoolGroup,
-  type RemovedPoolClass,
+import { POOL_GROUPS } from '../lib/class-pool-groups.js';
+import type {
+  ClassPoolView,
+  PoolAttribution,
+  PoolClass,
+  PoolGroup,
+  RemovedPoolClass,
 } from '../schemas/party.js';
 
 

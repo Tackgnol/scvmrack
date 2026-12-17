@@ -40,6 +40,7 @@ const repo = {
     playingCount: number;
     draft: ClassDraft;
   },
+  failCleanup: false,
   createThrows: null as unknown,
   created: [] as Array<{ owner: string; draft: ClassDraft }>,
   updated: [] as Array<{ id: number; draft: ClassDraft }>,
@@ -186,6 +187,9 @@ mock.module('../../src/repositories/custom-class-repository.js', {
         return draft;
       },
       deleteDraft: async (_owner: string, id: number) => {
+        if (repo.failCleanup) {
+          throw new Error('draft cleanup failed');
+        }
         const index = repo.drafts.findIndex((draft) => draft.id === id);
         if (index < 0) {
           return false;
@@ -240,6 +244,7 @@ beforeEach(() => {
   sharedItems = [];
   repo.owned = 0;
   repo.found = null;
+  repo.failCleanup = false;
   repo.createThrows = null;
   repo.created = [];
   repo.updated = [];
@@ -295,6 +300,27 @@ test('saving discards the autosaved draft it completes and returns each new item
   assert.equal(result.ok, true, JSON.stringify(!result.ok && result.error));
   assert.deepEqual(repo.drafts, []);
   assert.deepEqual(result.ok && Object.keys(result.value.savedRefs), ['new:hook']);
+});
+
+test('a failed class write preserves the draft and a cleanup error leaves the committed class', async () => {
+  const draft = ready();
+  const autosave = await service.saveDraft({ session: GM, classId: null, draft });
+  assert.ok(autosave.ok);
+  const input = { session: GM, draft, draftId: autosave.value.id };
+  repo.createThrows = new Error('write failed');
+  const failed = await service.create(input);
+  assert.equal(!failed.ok && failed.error.code, 'CLASS_SAVE_FAILED');
+  assert.equal(repo.created.length, 0);
+  assert.equal(repo.drafts.length, 1);
+
+  repo.createThrows = null;
+  repo.failCleanup = true;
+  const cleanup = await service.create(input);
+  assert.equal(!cleanup.ok && cleanup.error.code, 'CLASS_SAVE_FAILED');
+  assert.equal(repo.created.length, 1);
+  assert.equal(repo.drafts.length, 1);
+  const discard = await service.deleteDraft({ session: GM, id: input.draftId });
+  assert.equal(!discard.ok && discard.error.code, 'CLASS_DRAFT_DELETE_FAILED');
 });
 
 test('a creation ban rejects new drafts and saved classes but keeps owned edits and publishing', async () => {
@@ -482,6 +508,21 @@ test('saving a class drops leftover drafts linked to it', async () => {
   assert.equal(result.ok, true);
   assert.deepEqual(repo.drafts.map((draft) => draft.classId), [null]);
 });
+test('a played edit clears linked drafts before explicit cleanup fails', async () => {
+  repo.found = {
+    id: 7, lineageId: 'l', ownerUserId: GM.user.id, version: 3, status: 'active',
+    takenDownAt: null, isLatest: true, playingCount: 1, draft: ready(),
+  };
+  const linked = await service.saveDraft({ session: GM, classId: 7, draft: ready() });
+  const explicit = await service.saveDraft({ session: GM, classId: null, draft: ready() });
+  assert.ok(linked.ok && explicit.ok);
+  repo.failCleanup = true;
+  const result = await service.update({ session: GM, id: 7, draft: ready(), draftId: explicit.value.id });
+  assert.equal(!result.ok && result.error.code, 'CLASS_SAVE_FAILED');
+  assert.equal(repo.found.version, 4);
+  assert.deepEqual(repo.drafts.map((draft) => draft.id), [explicit.value.id]);
+});
+
 test('publishing refuses a class taken down after the request was checked', async () => {
   lineage.takenDownMidSave = true;
   const refused = await service.setVisibility({ session: GM, id: 7, visibility: 'public' });
