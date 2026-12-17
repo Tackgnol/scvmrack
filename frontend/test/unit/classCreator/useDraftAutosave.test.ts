@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ClassDraft, StoredClassDraft } from '@/api/classes';
+import { classKeys, type ClassDraft, type StoredClassDraft } from '@/api/classes';
 
 const api = vi.hoisted(() => ({
   createClassDraft: vi.fn(),
@@ -15,7 +15,7 @@ vi.mock('@/api/classes', async importOriginal => ({
   ...api,
 }));
 
-import { useDraftAutosave } from '@/components/organisms/class-creator/ClassCreator/useDraftAutosave';
+import { useDraftAutosave } from '@/features/classes/useDraftAutosave';
 
 const draft = { name: { en: 'Gutter Prophet', pl: '' } } as unknown as ClassDraft;
 const stored = (id: number): StoredClassDraft =>
@@ -25,7 +25,11 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false,
 function wrapper({ children }: { children: ReactNode }) {
   return createElement(QueryClientProvider, { client: queryClient }, children);
 }
-beforeEach(() => queryClient.clear());
+beforeEach(() => {
+  api.updateClassDraft.mockReset();
+  queryClient.clear();
+  localStorage.clear();
+});
 
 describe('useDraftAutosave after the class is saved', () => {
   beforeEach(() => {
@@ -72,6 +76,85 @@ describe('useDraftAutosave after the class is saved', () => {
 
     expect(api.createClassDraft).not.toHaveBeenCalled();
     expect(api.updateClassDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries Keep mine with force after an offline failure, then returns to revision checks', async () => {
+    const stale = Object.assign(new Error('conflict'), { statusCode: 409, code: 'DRAFT_STALE' });
+    api.updateClassDraft
+      .mockRejectedValueOnce(stale)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ ...stored(5), revision: 3 })
+      .mockResolvedValueOnce({ ...stored(5), revision: 4 });
+    const { result, rerender } = renderHook(({ revision }) =>
+      useDraftAutosave({ classId: 7, draft, revision, initialDraft: stored(5), replaceDraft: vi.fn() }),
+      { wrapper, initialProps: { revision: 1 } },
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(result.current.state).toBe('conflict');
+    await act(async () => { await result.current.keepMine(); });
+    expect(result.current.state).toBe('offline');
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(api.updateClassDraft).toHaveBeenCalledTimes(3);
+    expect(api.updateClassDraft).toHaveBeenNthCalledWith(3, { id: 5, revision: 1, force: true, draft });
+    expect(result.current.state).toBe('saved');
+    rerender({ revision: 2 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(api.updateClassDraft).toHaveBeenLastCalledWith({ id: 5, revision: 3, force: false, draft });
+  });
+
+  it.each(['offline', 'rate limited'])('flushes Keep mine on unmount only when retryable (%s)', async failure => {
+    const stale = Object.assign(new Error('conflict'), { statusCode: 409, code: 'DRAFT_STALE' });
+    const error = failure === 'offline' ? new Error('offline') : Object.assign(new Error('slow down'), { statusCode: 429 });
+    api.updateClassDraft.mockRejectedValueOnce(stale).mockRejectedValueOnce(error).mockResolvedValue({ ...stored(5), revision: 3 });
+    const { result, unmount } = renderHook(() =>
+      useDraftAutosave({ classId: 7, draft, revision: 1, initialDraft: stored(5), replaceDraft: vi.fn() }),
+      { wrapper },
+    );
+    await act(async () => { await result.current.persist(); });
+    await act(async () => { await result.current.keepMine(); });
+    unmount();
+    expect(api.updateClassDraft).toHaveBeenCalledTimes(failure === 'offline' ? 3 : 2);
+    expect(api.updateClassDraft).toHaveBeenLastCalledWith({ id: 5, revision: 1, draft, force: true });
+  });
+
+  it('flushes a queued edit at the returned revision if a pending discard fails', async () => {
+    let finish!: (value: StoredClassDraft) => void;
+    const edited = { ...draft, name: { en: 'Later edit', pl: '' } };
+    api.updateClassDraft
+      .mockReturnValueOnce(new Promise<StoredClassDraft>(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce({ ...stored(5), draft: edited, revision: 3 });
+    api.deleteClassDraft.mockRejectedValueOnce(new Error('offline'));
+    const { result, rerender } = renderHook(({ revision }) =>
+      useDraftAutosave({ classId: 7, draft: revision === 1 ? draft : edited, revision, initialDraft: stored(5), replaceDraft: vi.fn() }),
+      { wrapper, initialProps: { revision: 1 } },
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    rerender({ revision: 2 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    await act(async () => {
+      const discard = result.current.discard();
+      finish({ ...stored(5), revision: 2 });
+      await expect(discard).rejects.toThrow('offline');
+    });
+    expect(api.updateClassDraft).toHaveBeenCalledTimes(2);
+    expect(api.updateClassDraft).toHaveBeenLastCalledWith({ id: 5, revision: 2, force: false, draft: edited });
+    expect(result.current.record?.revision).toBe(3);
+  });
+
+  it('reconciles an already deleted draft only for DRAFT_NOT_FOUND', async () => {
+    const missing = Object.assign(new Error('missing'), { statusCode: 404 });
+    api.deleteClassDraft.mockRejectedValueOnce(missing)
+      .mockRejectedValueOnce(Object.assign(new Error('gone'), { statusCode: 404, code: 'DRAFT_NOT_FOUND' }));
+    queryClient.setQueryData(classKeys.draft(5), stored(5));
+    const { result } = renderHook(() =>
+      useDraftAutosave({ classId: 7, draft, revision: 0, initialDraft: stored(5), replaceDraft: vi.fn() }),
+      { wrapper },
+    );
+    await act(async () => { await expect(result.current.discard()).rejects.toThrow('missing'); });
+    expect(result.current.record?.id).toBe(5);
+    await act(async () => { expect(await result.current.discard()).toBe(true); });
+    expect(queryClient.getQueryData(classKeys.draft(5))).toBeUndefined();
+    expect(result.current.record).toBeNull();
   });
 
   it('keeps the draft when server deletion fails', async () => {
@@ -124,6 +207,89 @@ describe('useDraftAutosave after the class is saved', () => {
 
     await act(async () => { await result.current.discard(); });
     expect(api.deleteClassDraft).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for a pending PUT and only deletes once across duplicate clicks and unmount', async () => {
+    let finish!: (value: StoredClassDraft) => void;
+    api.updateClassDraft.mockReturnValueOnce(new Promise<StoredClassDraft>(resolve => { finish = resolve; }));
+    const { result, unmount } = renderHook(() =>
+      useDraftAutosave({ classId: 7, draft, revision: 2, initialDraft: stored(5), replaceDraft: vi.fn() }),
+      { wrapper },
+    );
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    await act(async () => {
+      const first = result.current.discard();
+      const second = result.current.discard();
+      expect(api.deleteClassDraft).not.toHaveBeenCalled();
+      unmount();
+      finish({ ...stored(5), revision: 2 });
+      await Promise.all([first, second]);
+    });
+    expect(api.deleteClassDraft).toHaveBeenCalledExactlyOnceWith(5);
+    expect(api.updateClassDraft).toHaveBeenCalledTimes(1);
+    expect(api.createClassDraft).not.toHaveBeenCalled();
+  });
+
+  it('preserves a concurrent edit on a 429 and never automatically replays the delete', async () => {
+    const key = 'scvmrack-class-draft-unsaved-v1:5';
+    const refused = Object.assign(new Error('slow down'), { statusCode: 429 });
+    api.deleteClassDraft.mockRejectedValueOnce(refused);
+    const { result } = renderHook(() =>
+      useDraftAutosave({ classId: 7, draft, revision: 2, initialDraft: stored(5), replaceDraft: vi.fn() }),
+      { wrapper },
+    );
+    await act(async () => { await expect(result.current.discard()).rejects.toThrow('slow down'); });
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ baseRevision: 1, draft });
+    api.updateClassDraft.mockRejectedValueOnce(refused);
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+    expect(api.deleteClassDraft).toHaveBeenCalledTimes(1);
+    expect(api.updateClassDraft).toHaveBeenCalledTimes(1);
+    await act(async () => { await result.current.discard(); });
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(api.deleteClassDraft).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not delete a newer remote revision when the pending write reports a conflict', async () => {
+    const stale = Object.assign(new Error('conflict'), { statusCode: 409, code: 'DRAFT_STALE' });
+    api.updateClassDraft.mockRejectedValueOnce(stale);
+    const { result } = renderHook(() =>
+      useDraftAutosave({ classId: 7, draft, revision: 2, initialDraft: stored(5), replaceDraft: vi.fn() }),
+      { wrapper },
+    );
+    await act(async () => {
+      void result.current.persist();
+      await expect(result.current.discard()).rejects.toThrow('conflict');
+    });
+    expect(result.current.state).toBe('conflict');
+    expect(api.deleteClassDraft).not.toHaveBeenCalled();
+    expect(localStorage.getItem('scvmrack-class-draft-unsaved-v1:5')).not.toBeNull();
+  });
+
+  it('commits once, evicts only the consumed draft and retries only a failed list refresh', async () => {
+    queryClient.setQueryData(classKeys.drafts(), [stored(5), stored(6)]);
+    queryClient.setQueryData(classKeys.draft(5), stored(5));
+    queryClient.setQueryData(classKeys.draft(6), stored(6));
+    queryClient.setQueryData(classKeys.one(7), { id: 7 });
+    queryClient.setQueryData(classKeys.creationBan(), { banned: false });
+    const refresh = vi.spyOn(queryClient, 'invalidateQueries').mockRejectedValueOnce(new Error('offline'));
+    const { result, unmount } = renderHook(() =>
+      useDraftAutosave({ classId: 7, draft, revision: 2, initialDraft: stored(5), replaceDraft: vi.fn() }),
+      { wrapper },
+    );
+    await act(async () => { expect(await result.current.discard()).toBe(false); });
+    expect(result.current.record).toBeNull();
+    expect(result.current.refreshFailed).toBe(true);
+    expect(queryClient.getQueryData(classKeys.drafts())).toEqual([stored(6)]);
+    expect(queryClient.getQueryData(classKeys.draft(5))).toBeUndefined();
+    await act(async () => { expect(await result.current.retryRefresh()).toBe(true); });
+    unmount();
+    expect(api.deleteClassDraft).toHaveBeenCalledExactlyOnceWith(5);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenCalledWith({ queryKey: classKeys.drafts(), exact: true }, { throwOnError: true });
+    for (const key of [classKeys.one(7), classKeys.creationBan(), classKeys.draft(6)]) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    }
+    refresh.mockRestore();
   });
 
   it('autosaves a new edit after discard', async () => {
@@ -193,6 +359,30 @@ describe('useDraftAutosave keeps unsaved edits across a session expiry', () => {
 
   const edited = { name: { en: 'Gutter Prophet, edited', pl: '' } } as unknown as ClassDraft;
   const unauthorized = Object.assign(new Error('Your session expired'), { statusCode: 401, code: 'UNAUTHORIZED' });
+
+  it('keeps the last edit when the session expires during the unmount flush', async () => {
+    api.updateClassDraft.mockRejectedValueOnce(unauthorized);
+    const { unmount } = renderHook(() =>
+      useDraftAutosave({ classId: 7, draft: edited, revision: 2, initialDraft: stored(1), replaceDraft: vi.fn() }),
+      { wrapper },
+    );
+    await act(async () => { unmount(); });
+    expect(api.updateClassDraft).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(localStorage.getItem('scvmrack-class-draft-unsaved-v1:1')!)).toEqual({
+      baseRevision: 1, draft: edited,
+    });
+  });
+
+  it('does not retry a rate-limited write when the editor unmounts', async () => {
+    api.updateClassDraft.mockRejectedValueOnce(Object.assign(new Error('slow down'), { statusCode: 429 }));
+    const { unmount } = renderHook(() =>
+      useDraftAutosave({ classId: 7, draft: edited, revision: 2, initialDraft: stored(1), replaceDraft: vi.fn() }),
+      { wrapper },
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    await act(async () => { unmount(); });
+    expect(api.updateClassDraft).toHaveBeenCalledTimes(1);
+  });
 
   it('keeps the refused edit in the browser and clears it once a save lands', async () => {
     api.updateClassDraft.mockRejectedValueOnce(unauthorized);

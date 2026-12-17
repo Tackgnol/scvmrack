@@ -92,7 +92,7 @@ A stale preview yields 409 and sets `staleConflict`. Lost binding access can yie
 
 ### Autosave and three ways to discard
 
-[useDraftAutosave](../../frontend/src/components/organisms/class-creator/ClassCreator/useDraftAutosave.ts) waits one second after an edit. `persist` posts a new record or puts a revision to `/api/classes/drafts/:draftId`. `saveDraft` checks the author and draft constraints. Success advances the saved revision. Edits arriving during a write trigger another save. On conflict the user can load newer data or keep their version. A refused write and an offline write both preserve a browser copy, but only the offline path schedules a retry.
+[useDraftAutosave](../../frontend/src/features/classes/useDraftAutosave.ts) waits one second after an edit. `persist` posts a new record or puts a revision to `/api/classes/drafts/:draftId`. `saveDraft` checks the author and draft constraints. Success advances the saved revision. Edits arriving during a write trigger another save. On conflict the user can load newer data or keep their version. If Keep mine fails offline, the same editor revision retries with force. A later edit uses normal revision checks. A refused write and an offline write both preserve a browser copy, but only the offline path schedules a retry.
 
 ```mermaid
 sequenceDiagram
@@ -108,23 +108,26 @@ sequenceDiagram
     H->>S: DELETE returned ID
     alt Delete succeeded
         S-->>H: Deleted
-        H->>Q: Invalidate exact drafts list
-        H-->>GM: Exit discarded draft
+        H->>Q: Evict detail and refresh the exact list
+        alt Refresh succeeded
+            H-->>GM: Exit discarded draft if still on this visit
+        else Refresh failed
+            H-->>GM: Offer list-only retry
+        end
     else Delete failed
         H->>H: Restore revision and retain saved record
         H-->>GM: Surface failure
     end
 ```
 
-All three paths call `deleteClassDraft` → DELETE `/api/classes/drafts/:draftId` → `deleteDraft` scoped to the author. What happens after the call depends on the entry point.
+[My classes](../../frontend/src/components/organisms/classes/RemovalDialog/RemovalDialog.tsx), the [saved class prompt](../../frontend/src/components/organisms/class-creator/SavedClassCreator/SavedClassCreator.tsx) and the [editor](../../frontend/src/components/organisms/class-creator/ClassCreator/ClassCreator.tsx) use [useDiscardClassDraft](../../frontend/src/features/classes/useDiscardClassDraft.ts). The page supplies navigation callbacks. Removing a class uses a separate mutation.
 
-| Entry | Ordering and local state | Cache effect |
-|---|---|---|
-| [Editor discard](../../frontend/src/components/organisms/class-creator/ClassCreator/useDraftAutosave.ts#L189) | Wait for a pending write. Delete its returned ID or the current record if present. Restore state if deletion fails | Await `classKeys.drafts()` with `exact: true` in the deletion helper. The [creator](../../frontend/src/components/organisms/class-creator/ClassCreator/ClassCreator.tsx) also requests a list refresh |
-| [Saved class prompt](../../frontend/src/components/organisms/class-creator/SavedClassCreator/SavedClassCreator.tsx#L29) | Delete the saved draft ID. Choose the saved class on success | Invalidate the drafts prefix, including draft details, without awaiting |
-| [My classes removal](../../frontend/src/components/organisms/classes/RemovalDialog/RemovalDialog.tsx#L11) | The draft branch deletes a draft. The saved-class branch calls `removeClass` | Invalidate the entire `["classes"]` family on success |
+- The editor waits for its pending write and uses the returned ID. While discarding, the timer, queued edits and unmount flush cannot start another write. A stale revision must be resolved first. A 429 stops automatic retries of that revision.
+- A failed DELETE leaves the server record and local recovery copy available for another attempt. Autosave resumes any queued edit against the latest returned revision. A 404 with `DRAFT_NOT_FOUND` means the draft is already gone. If the session expires during a write, the last edit of an existing draft is kept against the server revision. Reopening restores it only if the revision still matches. A first POST that never returned an ID has no server record to attach a recovery copy to.
+- After DELETE commits, the operation clears the browser copy, removes the exact detail, cancels an outstanding list read and filters that draft from the cached list. The editor resets its content and undo history before the operation invalidates the exact list and awaits active readers. A failed refresh offers a list-only retry or Close. Class details, other draft details and creation permission stay untouched.
+- The [creator visit](../../frontend/src/features/classes/useClassCreatorVisit.ts) keeps its initial editor input while the consumed query is removed. A failed background class read shows a warning while the editor keeps its current data and history. Only the still-mounted visit leaves the consumed URL after a successful refresh or explicit dismissal. A stale completion cannot navigate away from another draft.
 
-[ClassManagementNavigation tests](../../frontend/test/browser/pages/ClassManagementNavigation.test.tsx) cover finding an autosaved draft, waiting for queued edits before returning to My classes, reopening the latest version and leaving the discarded URL. The diagram's in-flight discard branch follows `pendingWrite` in the hook. The navigation cases alone do not prove all three cache policies are equivalent.
+[Autosave tests](../../frontend/test/unit/classCreator/useDraftAutosave.test.ts) cover write ordering and recovery. [Navigation tests](../../frontend/test/browser/pages/ClassManagementNavigation.test.tsx) check the prompt, cache and URL after deferred requests settle.
 
 ### Save and publication
 

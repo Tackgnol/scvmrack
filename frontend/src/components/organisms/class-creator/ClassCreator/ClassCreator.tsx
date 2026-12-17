@@ -1,12 +1,10 @@
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import { Alert } from "@mui/material";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { classKeys } from "@/api/classes";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnackbar } from "@/SnackbarContext/SnackbarProvider";
-import MorkBorgModal, { ModalButton } from "@/components/molecules/modal/MorkBorgModal";
+import { DiscardDraftDialog } from "@/components/organisms/classes/DiscardDraftDialog/DiscardDraftDialog";
 import { AbilitiesStep } from "../AbilitiesStep/AbilitiesStep";
 import { ItemsStep } from "../ItemsStep/ItemsStep";
 import { CreatorRail } from "../CreatorRail/CreatorRail";
@@ -56,19 +54,28 @@ export function ClassCreator({
 }: ClassCreatorProps) {
   const { t } = useTranslation();
   const { showError } = useSnackbar();
-  const queryClient = useQueryClient();
   const creator = useClassCreator(classId, initialDraft, initialDraftRecord, onSaved);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const discard = useMutation({
-    mutationFn: creator.draftAutosave.discard,
-    onSuccess: () => {
-      setConfirmDiscard(false);
-      void queryClient.invalidateQueries({ queryKey: classKeys.drafts() });
+  const { discardPending, refreshFailed } = creator.draftAutosave;
+  const closeDiscard = () => {
+    setConfirmDiscard(false);
+    if (refreshFailed) {
+      creator.draftAutosave.dismiss();
       onDiscarded?.();
-    },
-    onError: () => showError(t("creator.draftDiscardFailed", "The draft couldn't be discarded. Try again.")),
-  });
-  useCreatorShortcuts(creator);
+    }
+  };
+  const discard = async () => {
+    try {
+      const action = refreshFailed ? creator.draftAutosave.retryRefresh : creator.draftAutosave.discard;
+      if (await action()) {
+        setConfirmDiscard(false);
+        onDiscarded?.();
+      }
+    } catch {
+      showError(t("creator.draftDiscardFailed", "The draft couldn't be discarded. Try again."));
+    }
+  };
+  useCreatorShortcuts(creator, confirmDiscard);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (!creator.canUndo || creator.saved) {
@@ -171,7 +178,7 @@ export function ClassCreator({
                   t("creator.draftUnsaved", "Draft not saved. Your next edit tries again.")}
                 {creator.restoredUnsavedChanges &&
                   ` ${t("creator.draftRestored", "Restored your unsaved changes.")}`}
-                {creator.draftAutosave.record &&
+                {(creator.draftAutosave.record || creator.draftAutosave.state === "saving") &&
                   creator.draftAutosave.state !== "conflict" && (
                     <DiscardDraft
                       type="button"
@@ -307,29 +314,15 @@ export function ClassCreator({
           )}
         </Nav>
       </section>
-      <MorkBorgModal
-        role="alertdialog"
-        open={confirmDiscard}
-        onClose={() => setConfirmDiscard(false)}
-        title={t("creator.draftDiscardConfirm", "Discard this unfinished draft?")}
-        maxWidth="xs"
-        actions={
-          <>
-            <ModalButton variant="secondary" onClick={() => setConfirmDiscard(false)}>
-              {t("actions.cancel", "Cancel")}
-            </ModalButton>
-            <ModalButton variant="danger" disabled={discard.isPending} onClick={() => discard.mutate()}>
-              {t("creator.draftDiscard", "Discard")}
-            </ModalButton>
-          </>
-        }
-      >
-        <p>
-          {creator.draft.name[creator.language].trim()
-            ? t("classes.discardLoss", "“{{name}}” will be permanently deleted.", { name: creator.draft.name[creator.language].trim() })
-            : t("creator.draftDiscardLoss", "This unfinished draft will be permanently deleted.")}
-        </p>
-      </MorkBorgModal>
+      {confirmDiscard && (
+        <DiscardDraftDialog
+          name={creator.draft.name[creator.language].trim()}
+          pending={discardPending}
+          refreshFailed={refreshFailed}
+          onClose={closeDiscard}
+          onConfirm={() => void discard()}
+        />
+      )}
     </Layout>
   );
 }

@@ -35,6 +35,7 @@ function renderCreator(
   draft: ClassDraft = blankDraft(),
   classId: number | null = null,
   initialDraftRecord: StoredClassDraft | null = null,
+  onDiscarded?: () => void,
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -42,7 +43,7 @@ function renderCreator(
   return render(
     <QueryClientProvider client={queryClient}>
       <BrowserTestProvider>
-        <ClassCreator classId={classId} initialDraft={draft} initialDraftRecord={initialDraftRecord} />
+        <ClassCreator classId={classId} initialDraft={draft} initialDraftRecord={initialDraftRecord} onDiscarded={onDiscarded} />
       </BrowserTestProvider>
     </QueryClientProvider>,
   );
@@ -164,14 +165,16 @@ describe("ClassCreator", () => {
       id: 5, classId: null, draft: complete(), revision: 1, updatedAt: "2026-10-12T00:00:00.000Z", expiresAt: "2027-01-10T00:00:00.000Z",
     };
     vi.mocked(deleteClassDraft).mockResolvedValue();
-    renderCreator(record.draft, null, record);
+    const onDiscarded = vi.fn();
+    renderCreator(record.draft, null, record, onDiscarded);
 
     await expect.element(page.getByRole("textbox", { name: "Class name" })).toHaveValue("Bog Witch");
     await userEvent.click(page.getByRole("button", { name: "Discard" }));
     await userEvent.click(page.getByRole("alertdialog").getByRole("button", { name: "Discard" }));
 
     await expect.element(page.getByRole("textbox", { name: "Class name" })).toHaveValue("");
-    await expect.poll(() => deleteClassDraft).toHaveBeenCalledWith(5);
+    await expect.poll(() => deleteClassDraft).toHaveBeenCalledExactlyOnceWith(5);
+    expect(onDiscarded).toHaveBeenCalledTimes(1);
   });
 
   it("keeps a draft open when discard cannot reach the server", async () => {
