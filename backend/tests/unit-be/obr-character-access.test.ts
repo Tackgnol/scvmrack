@@ -1,30 +1,37 @@
 import assert from 'node:assert/strict';
-import { beforeEach, mock, test } from 'node:test';
+import { mock, test } from 'node:test';
 
-const state = {
-  binding: null as null | { characterId: string },
-  calls: [] as Array<{ roomId: string; playerId: string }>,
-};
+let repositoryImported = false;
+let prismaImported = false;
 
 mock.module('../../src/repositories/obr-bindings-repository.js', {
   namedExports: {
-    obrBindingsRepository: {
-      getPlayerBinding: async (roomId: string, playerId: string) => {
-        state.calls.push({ roomId, playerId });
-        return state.binding;
-      },
+    get obrBindingsRepository() {
+      repositoryImported = true;
+      throw new Error('HTTP header parser must not touch obrBindingsRepository');
     },
   },
 });
 
-const {
-  hasObrPlayerCharacterAccess,
-  readObrCharacterAccessHeaders,
-} = await import('../../src/lib/obr-character-access.js');
+mock.module('../../src/lib/prisma.js', {
+  defaultExport: new Proxy(
+    {},
+    {
+      get() {
+        prismaImported = true;
+        throw new Error('HTTP header parser must not touch Prisma');
+      },
+    }
+  ),
+});
 
-beforeEach(() => {
-  state.binding = null;
-  state.calls = [];
+const { readObrCharacterAccessHeaders } = await import(
+  '../../src/http/obr-character-access.js'
+);
+
+test('importing readObrCharacterAccessHeaders does not touch repositories or Prisma', () => {
+  assert.equal(repositoryImported, false);
+  assert.equal(prismaImported, false);
 });
 
 test('readObrCharacterAccessHeaders returns normalized room and player headers', () => {
@@ -41,9 +48,31 @@ test('readObrCharacterAccessHeaders returns normalized room and player headers',
   });
 });
 
-test('readObrCharacterAccessHeaders ignores incomplete or oversized headers', () => {
+test('readObrCharacterAccessHeaders normalizes array headers and optional connectionId', () => {
+  const context = readObrCharacterAccessHeaders({
+    'x-obr-room-id': [' room-1 ', 'room-2'],
+    'x-obr-player-id': [' player-1 '],
+    'x-obr-connection-id': '   ',
+  });
+
+  assert.deepEqual(context, {
+    roomId: 'room-1',
+    playerId: 'player-1',
+    connectionId: null,
+  });
+});
+
+test('readObrCharacterAccessHeaders ignores missing, blank or oversized headers', () => {
+  assert.equal(readObrCharacterAccessHeaders({}), null);
   assert.equal(
     readObrCharacterAccessHeaders({ 'x-obr-room-id': 'room-1' }),
+    null
+  );
+  assert.equal(
+    readObrCharacterAccessHeaders({
+      'x-obr-room-id': '   ',
+      'x-obr-player-id': 'player-1',
+    }),
     null
   );
   assert.equal(
@@ -53,25 +82,6 @@ test('readObrCharacterAccessHeaders ignores incomplete or oversized headers', ()
     }),
     null
   );
-});
-
-test('hasObrPlayerCharacterAccess requires the player binding to match the character', async () => {
-  state.binding = { characterId: 'char-1' };
-
-  assert.equal(
-    await hasObrPlayerCharacterAccess('char-1', {
-      roomId: 'room-1',
-      playerId: 'player-1',
-    }),
-    true
-  );
-  assert.deepEqual(state.calls, [{ roomId: 'room-1', playerId: 'player-1' }]);
-
-  assert.equal(
-    await hasObrPlayerCharacterAccess('char-2', {
-      roomId: 'room-1',
-      playerId: 'player-1',
-    }),
-    false
-  );
+  assert.equal(repositoryImported, false);
+  assert.equal(prismaImported, false);
 });

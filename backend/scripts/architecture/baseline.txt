@@ -71,8 +71,6 @@ RPG-430 runtime-cycle frontend/src/components/molecules/summary/SummaryBar.tsx f
 RPG-430 runtime-cycle frontend/src/components/organisms/InventoryItemEditorModal.tsx frontend/src/components/index.ts
 RPG-430 runtime-cycle frontend/src/components/organisms/InventoryItemEditorModal.tsx frontend/src/components/organisms/inventoryItem/QuantityStepper.tsx
 RPG-430 runtime-cycle frontend/src/components/organisms/inventoryItem/QuantityStepper.tsx frontend/src/components/index.ts
-RPG-431 domain-io backend/src/lib/obr-character-access.ts backend/src/repositories/obr-bindings-repository.ts#obrBindingsRepository
-RPG-431 route-service backend/src/routes/characters/index.ts backend/src/lib/obr-character-access.ts#readObrCharacterAccessHeaders
 RPG-432 domain-io backend/src/lib/class-attribution.ts type backend/src/lib/class-model.ts#ClassSource -> type @prisma/client#ClassSource
 RPG-432 domain-io backend/src/lib/class-draft.ts type backend/src/lib/class-model.ts#GettingBetterRule -> type @prisma/client#GettingBetterRule
 RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#Class

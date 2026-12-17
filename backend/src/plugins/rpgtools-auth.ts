@@ -2,7 +2,7 @@ import fp from 'fastify-plugin';
 import type { FastifyInstance } from 'fastify';
 import { prismaAdapter, rpgtoolsSharedAuth } from '@tackgnol/rpgtools-shared-auth';
 import prisma from '../lib/prisma.js';
-import { limitMax } from '../lib/rate-limits.js';
+import { limitMax } from '../http/rate-limits.js';
 
 const defaultTrustedOrigins = [
   'http://localhost:5173',

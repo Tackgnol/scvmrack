@@ -7,10 +7,8 @@ import {
   unauthorized,
 } from '../errors.js';
 import { getCharacterFull } from '../lib/get-character-full.js';
-import {
-  hasObrPlayerCharacterAccess,
-  type ObrCharacterAccessContext,
-} from '../lib/obr-character-access.js';
+import { hasObrPlayerCharacterAccess } from './obr-character-access-service.js';
+import type { ObrCharacterAccessContext } from '../types/obr-character-access.js';
 import type { CharacterSheet } from '../schemas/character.js';
 import {
   buildAppliedImprovement,

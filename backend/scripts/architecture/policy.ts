@@ -31,8 +31,8 @@ const backendHttp = /^(backend\/src\/(routes|http|controllers|schemas)\/|fastify
 const persistence = /^(backend\/src\/(repositories\/|lib\/prisma\.|adapters\/)|@prisma\/|prisma$)/;
 const network = /^(node:)?(https?|http2|net|tls|undici|axios|node-fetch|got)(\/|$)/;
 const domain = /^backend\/src\/(domain|lib)\//;
-const infrastructure = /\/lib\/(prisma|rate-limits|env-int|auth-callback-errors)\.ts$/;
-const http = /^backend\/src\/(?:(routes|controllers|http)\/|lib\/(rate-limits|auth-callback-errors)\.ts$)/;
+const infrastructure = /\/lib\/(prisma|env-int|auth-callback-errors)\.ts$/;
+const http = /^backend\/src\/(?:(routes|controllers|http)\/|lib\/auth-callback-errors\.ts$)/;
 const externalIo = /^(prisma|fetch|XMLHttpRequest|EventSource|WebSocket|sendBeacon)$/;
 const domainEffect = /^(process\.env|Date|Math\.|crypto\.)/;
 const roots = /^frontend\/src\/(CoreProviders|main|obr-entry)\.tsx$/;
@@ -93,7 +93,7 @@ function backendImport(file: string, { target, type, symbol }: Edge): Rule | und
   const service = target.startsWith('backend/src/services/');
   const io = persistence.test(target) || (!type && network.test(target));
   if (http.test(file)) {
-    const business = domain.test(target) && !target.endsWith('/lib/rate-limits.ts');
+    const business = domain.test(target);
     if (io || (!type && business) || (service && file.includes('/http/'))) {
       return 'route-service';
     }

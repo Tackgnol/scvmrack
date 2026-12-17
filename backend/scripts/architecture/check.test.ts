@@ -353,3 +353,54 @@ test('a removed page import cannot pay for a loader or a component bypass', () =
     assert.ok(result.errors.some((error) => error.includes(file)));
   }
 });
+
+test('HTTP helpers and neutral context types separate transport parsing from service authorization', () => {
+  const clean = fixture({
+    [backend + 'types/obr-character-access.ts']:
+      'export type ObrCharacterAccessContext = { roomId: string; playerId: string };',
+    [backend + 'http/rate-limits.ts']:
+      'export const limitMax = (max: number) => max; export const reportLimit = { rateLimit: { max: 5 } };',
+    [backend + 'http/obr-character-access.ts']: [
+      "import type { ObrCharacterAccessContext } from '../types/obr-character-access.js';",
+      'export const readObrCharacterAccessHeaders = (): ObrCharacterAccessContext | null => null;',
+    ].join('\n'),
+    [backend + 'repositories/obr-bindings-repository.ts']:
+      'export const obrBindingsRepository = { getPlayerBinding: async () => null };',
+    [backend + 'services/obr-character-access-service.ts']: [
+      "import { obrBindingsRepository } from '../repositories/obr-bindings-repository.js';",
+      "import type { ObrCharacterAccessContext } from '../types/obr-character-access.js';",
+      'export const hasObrPlayerCharacterAccess = async (ctx: ObrCharacterAccessContext | null) => Boolean(ctx && (await obrBindingsRepository.getPlayerBinding()));',
+    ].join('\n'),
+    [backend + 'routes/characters/index.ts']: [
+      "import { readObrCharacterAccessHeaders } from '../../http/obr-character-access.js';",
+      "import { limitMax } from '../../http/rate-limits.js';",
+      "import { hasObrPlayerCharacterAccess } from '../../services/obr-character-access-service.js';",
+      'export const run = () => ({ max: limitMax(10), allowed: hasObrPlayerCharacterAccess(readObrCharacterAccessHeaders()) });',
+    ].join('\n'),
+  });
+  assert.deepEqual(clean.findings, []);
+
+  const violations = fixture({
+    [backend + 'lib/rate-limits.ts']: 'export const limitMax = (max: number) => max;',
+    [backend + 'http/obr-character-access.ts']: 'export type Context = { roomId: string }; export const parse = () => null;',
+    [backend + 'repositories/obr-bindings-repository.ts']: 'export const repo = { read: () => null };',
+    [backend + 'routes/bad.ts']: "import { limitMax } from '../lib/rate-limits.js'; export const max = limitMax(5);",
+    [backend + 'http/leaky.ts']: "import { repo } from '../repositories/obr-bindings-repository.js'; export const read = () => repo.read();",
+    [backend + 'services/leaky.ts']: "import type { Context } from '../http/obr-character-access.js'; export const check = (c: Context) => c;",
+  });
+  assert.ok(
+    violations.findings.some(
+      (f) => f.rule === 'route-service' && f.file === backend + 'routes/bad.ts' && f.detail.includes('lib/rate-limits.ts#limitMax')
+    )
+  );
+  assert.ok(
+    violations.findings.some(
+      (f) => f.rule === 'route-service' && f.file === backend + 'http/leaky.ts' && f.detail.includes('obr-bindings-repository.ts#repo')
+    )
+  );
+  assert.ok(
+    violations.findings.some(
+      (f) => f.rule === 'service-layer' && f.file === backend + 'services/leaky.ts' && f.detail.includes('http/obr-character-access.ts#Context')
+    )
+  );
+});
