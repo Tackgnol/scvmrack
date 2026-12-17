@@ -12,7 +12,6 @@ import { useParams } from "@tanstack/react-router";
 
 vi.mock("@/seo/Seo", () => ({ Seo: () => null }));
 vi.mock("@/api/classes", () => ({
-  classKeys: { draft: (id: number) => ["draft", id], one: (id: number) => ["class", id], creationBan: () => ["creation-ban"] },
   getClass: vi.fn(),
   getClassDraft: vi.fn(),
   listClassDrafts: vi.fn(),

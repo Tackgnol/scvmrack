@@ -3,7 +3,8 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Link, 
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { classKeys, createClassDraft, deleteClassDraft, getClass, getClassDraft, getMyCreationBan, listClassDrafts, listMyClasses, saveClass, updateClassDraft, type OwnClassSummary, type SavedClass, type StoredClassDraft } from '@/api/classes';
+import { createClassDraft, deleteClassDraft, getClass, getClassDraft, getMyCreationBan, listClassDrafts, listMyClasses, saveClass, updateClassDraft, type OwnClassSummary, type SavedClass, type StoredClassDraft } from '@/api/classes';
+import { classKeys } from '@/features/classes/classKeys';
 import { blankDraft } from '@/components/organisms/class-creator/creatorShared.utils';
 import { ClassesPage } from '@/pages/ClassesPage';
 import { ClassCreatorPage } from '@/pages/ClassCreatorPage';

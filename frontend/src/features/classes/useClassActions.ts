@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { classKeys, publishClass, removeClass, restoreClass, saveClass, testRollClass, unpublishClass, type SavedClassWithRefs } from "@/api/classes";
+import { publishClass, removeClass, restoreClass, saveClass, testRollClass, unpublishClass, type SavedClassWithRefs } from "@/api/classes";
+import { classKeys } from "./classKeys";
 import { refreshClassPools } from "@/features/classPool/refreshClassPools";
 import { currentOwner } from "./internal/currentOwner";
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { classKeys, getClass, getClassDraft, getMyCreationBan, listClassDrafts, type StoredClassDraft } from "@/api/classes";
+import { getClass, getClassDraft, getMyCreationBan, listClassDrafts, type StoredClassDraft } from "@/api/classes";
+import { classKeys } from "./classKeys";
 
 export function useDraftForClass(classId: number) {
   return useQuery({

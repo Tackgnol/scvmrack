@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authKeys } from '@/api';
-import { classKeys, type ClassDraft, type StoredClassDraft } from '@/api/classes';
+import type { ClassDraft, StoredClassDraft } from '@/api/classes';
+import { classKeys } from '@/features/classes/classKeys';
 
 const api = vi.hoisted(() => ({
   createClassDraft: vi.fn(),

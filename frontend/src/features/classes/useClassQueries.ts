@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ApiLocale } from "@/api";
-import { classKeys, getClassDetail, listClassDrafts, listMyClasses } from "@/api/classes";
+import { getClassDetail, listClassDrafts, listMyClasses } from "@/api/classes";
+import { classKeys } from "./classKeys";
 
 export function useMyClasses(locale: ApiLocale) {
   const drafts = useQuery({ queryKey: classKeys.drafts(), queryFn: listClassDrafts, refetchOnMount: "always" });
@@ -12,9 +13,21 @@ export function useMyClasses(locale: ApiLocale) {
   return { classes, drafts };
 }
 
-export function useClassDetail(id: number, locale: ApiLocale) {
-  return useQuery({
+function classDetailQuery(id: number, locale: ApiLocale) {
+  return {
     queryKey: classKeys.detail(id, locale),
     queryFn: () => getClassDetail(id, locale),
+  };
+}
+
+export function useClassDetail(id: number, locale: ApiLocale) {
+  return useQuery(classDetailQuery(id, locale));
+}
+
+export function useClassReference(id: number | null, locale: ApiLocale) {
+  return useQuery({
+    ...classDetailQuery(id ?? 0, locale),
+    enabled: id !== null,
+    retry: false,
   });
 }

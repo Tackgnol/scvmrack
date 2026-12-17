@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { getApiErrorCode, getApiErrorStatus } from "@/utils/errorUtils";
-import { classKeys, deleteClassDraft, type StoredClassDraft } from "@/api/classes";
+import { deleteClassDraft, type StoredClassDraft } from "@/api/classes";
+import { classKeys } from "./classKeys";
 import { clearDraftMirror } from "./internal/draftMirror";
 
 const list = { queryKey: classKeys.drafts(), exact: true };

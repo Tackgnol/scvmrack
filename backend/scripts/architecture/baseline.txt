@@ -270,11 +270,7 @@ RPG-432 ui-internals frontend/src/components/organisms/character-create/ClassGat
 RPG-432 ui-internals frontend/src/components/organisms/customItem/BoundedTextField.tsx frontend/src/hooks/useCustomItemForm.ts#FIELD_BOUNDS
 RPG-432 ui-internals frontend/src/components/organisms/moderation/ModerationDecisionDialog/ModerationDecisionDialog.tsx frontend/src/api/reports.ts#REPORT_REASONS
 RPG-432 ui-internals frontend/src/components/organisms/report/ReportForm/ReportForm.schemas.ts frontend/src/api/reports.ts#REPORT_REASONS
-RPG-432 ui-internals frontend/src/components/organisms/report/ReportForm/ReportForm.tsx @tanstack/react-query#useQuery
-RPG-432 ui-internals frontend/src/components/organisms/report/ReportForm/ReportForm.tsx frontend/src/api/classes.ts#classKeys
-RPG-432 ui-internals frontend/src/components/organisms/report/ReportForm/ReportForm.tsx frontend/src/api/classes.ts#getClassDetail
 RPG-432 ui-internals frontend/src/components/organisms/report/ReportForm/ReportForm.tsx frontend/src/api/reports.ts#REPORT_REASONS
-RPG-432 ui-internals frontend/src/components/organisms/report/ReportForm/ReportForm.tsx useQuery@03e1d7110cb4
 RPG-432 ui-internals frontend/src/obr-entry.tsx @owlbear-rodeo/sdk#*
 RPG-432 ui-internals frontend/src/pages/CharacterCreatePage.tsx frontend/src/api/creationScope.ts#STANDALONE_CREATION_SCOPE
 RPG-432 ui-internals frontend/src/pages/JoinForgePage.tsx frontend/src/auth/index.ts#ensureAnonymousSession
@@ -323,4 +319,3 @@ RPG-432 ui-upward frontend/src/components/organisms/GmLockedOverview/GmLockedOve
 RPG-432 ui-upward frontend/src/components/organisms/GmLockedOverview/GmLockedOverview.tsx frontend/src/pages/gmPages.styles.ts#CardGrid
 RPG-432 ui-upward frontend/src/components/organisms/GmLockedOverview/GmLockedOverview.tsx frontend/src/pages/gmPages.styles.ts#CardName
 RPG-432 ui-upward frontend/src/components/organisms/GmLockedOverview/GmLockedOverview.tsx frontend/src/pages/gmPages.styles.ts#Meta
-RPG-432 ui-upward frontend/src/components/organisms/report/ReportForm/ReportForm.tsx frontend/src/pages/gmPages.styles.ts#CardAction

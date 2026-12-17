@@ -26,7 +26,7 @@ vi.mock("@/api/classes", async (importOriginal) => ({
 }));
 
 function renderPage() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 0 } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <BrowserTestProvider>
@@ -75,6 +75,7 @@ describe("ReportPage", () => {
     }
     await renderPage();
     await expect.element(page.getByText('This class is unavailable for public reporting. Choose a public class.')).toBeVisible();
+    expect(getClassDetail).toHaveBeenCalledTimes(1);
     await expect.element(page.getByRole('button', { name: 'Submit report' })).toBeDisabled();
     expect(submitPublicReport).not.toHaveBeenCalled();
   });
