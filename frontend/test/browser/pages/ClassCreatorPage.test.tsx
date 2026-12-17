@@ -37,6 +37,15 @@ describe("ClassCreatorPage creation bans", () => {
     vi.mocked(useAuth).mockReturnValue({ isAuthenticated: true, isLoading: false } as never);
   });
 
+  it("waits for authentication before starting a resumed draft", async () => {
+    vi.mocked(useAuth).mockReturnValue({ isAuthenticated: true, isLoading: true } as never);
+    vi.mocked(useParams).mockReturnValue({ draftId: "5" } as never);
+    await renderPage();
+    await expect.element(page.getByRole("progressbar")).toBeVisible();
+    expect(getClassDraft).not.toHaveBeenCalled();
+    expect(getMyCreationBan).not.toHaveBeenCalled();
+  });
+
   it("explains a ban and does not open a new-class editor", async () => {
     vi.mocked(useParams).mockReturnValue({} as never);
     vi.mocked(getMyCreationBan).mockResolvedValue({ banned: true });

@@ -1,3 +1,4 @@
+import { ClassAccess } from "@/components/templates/ClassAccess/ClassAccess";
 import { ClassCreatorVisit } from "@/components/organisms/class-creator/ClassCreatorVisit/ClassCreatorVisit";
 import { Page, Stamp, Title } from "@/pages/gmPages.styles";
 import { Seo } from "@/seo/Seo";
@@ -13,6 +14,9 @@ export function ClassCreatorPage() {
   const { classId, draftId } = useParams({ strict: false }) as { classId?: string; draftId?: string };
   const id = classId ? Number(classId) : null;
   const draft = draftId ? Number(draftId) : null;
+  if ([id, draft].some((value) => value !== null && (!Number.isSafeInteger(value) || value <= 0))) {
+    return <Page>{t("classDetail.notFound", "Class not found.")}</Page>;
+  }
   let title: string;
   let path: string;
   if (draft !== null) {
@@ -39,7 +43,9 @@ export function ClassCreatorPage() {
         <Title component="h1">
           {title}
         </Title>
-        <ClassCreatorVisit key={path} id={id} draft={draft} onSaved={onSaved} onDiscarded={onDiscarded} />
+        <ClassAccess>
+          <ClassCreatorVisit key={path} id={id} draft={draft} onSaved={onSaved} onDiscarded={onDiscarded} />
+        </ClassAccess>
       </Page>
     </>
   );

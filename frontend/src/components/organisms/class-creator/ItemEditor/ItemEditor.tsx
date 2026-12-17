@@ -1,4 +1,4 @@
-import { CLASS_ITEM_TYPES, type ClassItemType } from "@/api/classes";
+import type { ClassItemType } from "@/api/classes";
 import { NumberStepper } from "@/components/atoms/NumberStepper/NumberStepper";
 import { SegmentedChoice } from "@/components/atoms/SegmentedChoice/SegmentedChoice";
 import { LocalizedField } from "@/components/molecules/LocalizedField/LocalizedField";
@@ -17,6 +17,7 @@ import {
   SmallAction,
 } from "../creatorShared.styles";
 import {
+  CLASS_ITEM_TYPES,
   fieldId,
   granterOf,
   itemStamp,

@@ -166,6 +166,27 @@ describe("ClassesPage", () => {
 
     await expect.poll(() => vi.mocked(publishClass).mock.calls[0]?.[0]).toBe(9);
   });
+  it("keeps the confirmation on failed publish and refreshes only the class list on retry", async () => {
+    vi.mocked(listMyClasses).mockResolvedValue([{ id: 9, lineageId: "b", name: "Bog Witch", description: null, languages: ["en"], visibility: "private", status: "active", originCount: 1, takenDownAt: null, takedownReason: null, everPublished: false }]);
+    vi.mocked(publishClass).mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ visibility: "public" });
+    await renderPage();
+    await userEvent.click(page.getByRole("button", { name: "Publish" }));
+    const checkbox = page.getByRole("checkbox");
+    const submit = page.getByRole("button", { name: "Publish" }).last();
+    await userEvent.click(checkbox);
+    await userEvent.click(submit);
+    await expect.element(page.getByText(i18n.t("errors.network"))).toBeVisible();
+    await expect.element(checkbox).toBeChecked();
+    expect(publishClass).toHaveBeenCalledTimes(1);
+    expect(listMyClasses).toHaveBeenCalledTimes(1);
+    expect(listClassDrafts).toHaveBeenCalledTimes(1);
+    await userEvent.click(submit);
+    await expect.element(checkbox).not.toBeInTheDocument();
+    await expect.poll(() => listMyClasses).toHaveBeenCalledTimes(2);
+    expect(publishClass).toHaveBeenCalledTimes(2);
+    expect(listClassDrafts).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps a pending removal open on Escape and reports the failure", async () => {
     vi.mocked(listMyClasses).mockResolvedValue([{ id: 9, lineageId: "b", name: "Bog Witch", description: null, languages: ["en"], visibility: "private", status: "active", originCount: 1, takenDownAt: null, takedownReason: null, everPublished: false }]);
     let fail!: (error: Error) => void;

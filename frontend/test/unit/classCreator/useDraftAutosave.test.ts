@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { authKeys } from '@/api';
 import { classKeys, type ClassDraft, type StoredClassDraft } from '@/api/classes';
 
 const api = vi.hoisted(() => ({
@@ -38,6 +39,20 @@ describe('useDraftAutosave after the class is saved', () => {
     api.deleteClassDraft.mockResolvedValue(undefined);
   });
   afterEach(() => vi.useRealTimers());
+
+  it('keeps the previous GM’s edit locally instead of flushing it under a new account', async () => {
+    queryClient.setQueryData(authKeys.session(), { user: { id: 'alice' } });
+    const { unmount } = renderHook(() =>
+      useDraftAutosave({ classId: 7, draft, revision: 1, initialDraft: stored(5), replaceDraft: vi.fn() }),
+      { wrapper },
+    );
+    queryClient.setQueryData(authKeys.session(), { user: { id: 'bob' } });
+    unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(api.updateClassDraft).not.toHaveBeenCalled();
+    expect(api.createClassDraft).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem('scvmrack-class-draft-unsaved-v1:5')!)).toEqual({ baseRevision: 1, draft });
+  });
 
   it('writes each edit once instead of re-saving after every save', async () => {
     let serverRevision = 1;

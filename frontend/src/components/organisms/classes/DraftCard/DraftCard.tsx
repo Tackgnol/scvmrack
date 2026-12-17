@@ -1,5 +1,5 @@
 import { ModalButton } from "@/components/molecules/modal/MorkBorgModal";
-import { Card, CardAction, CardName, Meta } from "@/pages/gmPages.styles";
+import { Card, CardAction, CardName, Meta } from "@/theme/gm.styles";
 import { localizedText } from "@/utils/localizedText";
 import { Box } from "@mui/material";
 import { Link, type RegisteredRouter } from "@tanstack/react-router";

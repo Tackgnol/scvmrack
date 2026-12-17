@@ -13,8 +13,6 @@ export function ClassCreatorVisit({ id, draft, onSaved, onDiscarded }: ClassCrea
   switch (visit.kind) {
     case "loading":
       return <CenterRow><Spinner /></CenterRow>;
-    case "login":
-      return <Alert severity="warning">{t("classes.loginRequired", "You need to be logged in to forge classes.")}</Alert>;
     case "draftError":
       return <Alert severity="error">{t("creator.draftLoadFailed", "This draft wouldn't load.")}</Alert>;
     case "permissionError":

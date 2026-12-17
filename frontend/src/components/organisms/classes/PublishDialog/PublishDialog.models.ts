@@ -1,5 +1,5 @@
 export type PublishDialogProps = {
-  /** The class being published; null keeps the dialog closed. */
-  target: { id: number; name: string } | null;
+  /** The class being published. */
+  target: { id: number; name: string };
   onClose: () => void;
 };

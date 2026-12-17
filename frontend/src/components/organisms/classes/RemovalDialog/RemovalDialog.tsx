@@ -1,6 +1,6 @@
 import { DiscardDraftDialog } from "@/components/organisms/classes/DiscardDraftDialog/DiscardDraftDialog";
 import { useDiscardClassDraft } from "@/features/classes/useDiscardClassDraft";
-import { useRemoveClass } from "@/features/classes/useRemoveClass";
+import { useRemoveClass } from "@/features/classes/useClassActions";
 import MorkBorgModal, { ModalButton } from "@/components/molecules/modal/MorkBorgModal";
 import { useSnackbar } from "@/SnackbarContext/SnackbarProvider";
 import { getUserFacingApiErrorMessage } from "@/utils/errorUtils";
