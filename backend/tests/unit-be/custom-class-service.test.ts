@@ -508,6 +508,21 @@ test('saving a class drops leftover drafts linked to it', async () => {
   assert.equal(result.ok, true);
   assert.deepEqual(repo.drafts.map((draft) => draft.classId), [null]);
 });
+test('an archived latest version rejects edits without consuming the draft', async () => {
+  repo.found = {
+    id: 7, lineageId: 'l', ownerUserId: GM.user.id, version: 3, status: 'archived',
+    takenDownAt: null, isLatest: true, playingCount: 1, draft: ready(),
+  };
+  const draft = await service.saveDraft({ session: GM, classId: null, draft: ready() });
+  assert.ok(draft.ok);
+  const result = await service.update({ session: GM, id: 7, draft: ready(), draftId: draft.value.id });
+  assert.ok(!result.ok);
+  assert.equal(result.error.statusCode, 409);
+  assert.equal(result.error.code, 'CLASS_ARCHIVED');
+  assert.equal(repo.updated.length + repo.versioned.length, 0);
+  assert.equal(repo.drafts.length, 1);
+});
+
 test('a played edit clears linked drafts before explicit cleanup fails', async () => {
   repo.found = {
     id: 7, lineageId: 'l', ownerUserId: GM.user.id, version: 3, status: 'active',

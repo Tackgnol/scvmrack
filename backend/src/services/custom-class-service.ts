@@ -242,7 +242,9 @@ function removeLineage(lineageId: string): Promise<{ archived: boolean }> {
     await ops.lockLineage(lineageId);
     const versions = await ops.versionIds(lineageId);
     await ops.removeFromPools(lineageId);
-    if ((await replaceableUnderLock(ops, versions)).length !== versions.length) {
+    const replaceable = await replaceableUnderLock(ops, versions);
+    const hasRetainedVersion = replaceable.length !== versions.length;
+    if (hasRetainedVersion) {
       await ops.setStatus(lineageId, 'archived');
       return { archived: true };
     }
