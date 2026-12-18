@@ -19,7 +19,13 @@ import {
 } from "@mui/material";
 import { keyframes } from "@mui/system";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ComponentType,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 // Quiet entrance: panels settle in from a few px down. Resting state is fully
@@ -287,13 +293,13 @@ const GUILDS_INFO_URL = "https://rpgtools.co/guilds";
 
 export type PartyManagementViewProps = {
   partyId: string;
-  onOpenMemberSheet: (partyId: string, characterId: string) => void;
+  memberRedirect: ComponentType<{ partyId: string; characterId: string }>;
   notFoundFallback: ReactNode;
 };
 
 export function PartyManagementView({
   partyId,
-  onOpenMemberSheet,
+  memberRedirect: MemberRedirect,
   notFoundFallback,
 }: PartyManagementViewProps) {
   const { t } = useTranslation();
@@ -335,18 +341,10 @@ export function PartyManagementView({
       ? `${window.location.origin}${invitePath}`
       : invitePath;
 
-  useEffect(() => {
-    if (!party || party.role !== "member") {
-      return;
-    }
-
-    const ownMember = party.members.find((member) => member.owned);
-    if (!ownMember) {
-      return;
-    }
-
-    onOpenMemberSheet(party.id, ownMember.characterId);
-  }, [party, onOpenMemberSheet]);
+  const ownMember =
+    party?.role === "member"
+      ? party.members.find((member) => member.owned)
+      : undefined;
 
   if (error && isApiNotFound(error)) {
     return <>{notFoundFallback}</>;
@@ -428,6 +426,12 @@ export function PartyManagementView({
           </Alert>
         )}
 
+        {party && ownMember && (
+          <MemberRedirect
+            partyId={party.id}
+            characterId={ownMember.characterId}
+          />
+        )}
         {party?.role === "member" && (
           <Alert severity="info" sx={{ borderRadius: 0 }}>
             {t("party.redirectingToSheet", "Opening your party sheet...")}
