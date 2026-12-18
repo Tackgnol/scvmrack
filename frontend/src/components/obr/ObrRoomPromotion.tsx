@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useObrRoomParty, usePromoteObrRoom } from "@/hooks/usePartyRepository";
-import { notifyQuietly, useOwlbear } from "@/obr/owlbear";
+import { useObrRoomPromotion } from "@/obr/useObrRoomPromotion";
 import { ObrRoomAttach } from "./ObrRoomAttach";
 import { ObrRoomPoolSummary } from "./ObrRoomPoolSummary/ObrRoomPoolSummary";
 import {
@@ -14,34 +13,8 @@ import {
 
 export function ObrRoomPromotion() {
   const { t } = useTranslation();
-  const owlbear = useOwlbear();
-  const roomId = owlbear.roomId();
-  const promotedRoom = useObrRoomParty(roomId);
-  const promoteRoom = usePromoteObrRoom();
-  const party = promotedRoom.data ?? promoteRoom.data;
-
-  async function copyInvite(invitePath: string | undefined) {
-    if (!invitePath) {
-      return;
-    }
-
-    const inviteUrl = toAbsoluteInviteUrl(invitePath);
-    try {
-      await writeClipboardText(inviteUrl);
-      await notifyQuietly(
-        owlbear,
-        t("obr.roster.inviteCopied", "Invite link copied"),
-        "SUCCESS",
-      );
-    } catch {
-      await notifyQuietly(
-        owlbear,
-        t("obr.roster.copyInviteFailed", "Could not copy invite link"),
-        "ERROR",
-      );
-    }
-  }
-
+  const { roomId, party, copyInvite, inviteUrl, isPending, error, promote } =
+    useObrRoomPromotion();
   if (party) {
     return (
       <PromotionPanel aria-label="Room promotion">
@@ -49,7 +22,7 @@ export function ObrRoomPromotion() {
           <PromotionLinks aria-label="Saved party links">
             <PromotionCopyButton
               type="button"
-              title={toAbsoluteInviteUrl(party.invitePath)}
+              title={inviteUrl}
               aria-label={t(
                 "obr.roster.copyInviteLink",
                 "Copy invite link {{path}}",
@@ -79,83 +52,20 @@ export function ObrRoomPromotion() {
             )}
           </PromotionLinks>
         )}
-        {!party.invitePath && (
-          <ObrRoomPoolSummary roomId={roomId} />
-        )}
+        {!party.invitePath && <ObrRoomPoolSummary roomId={roomId} />}
       </PromotionPanel>
     );
   }
 
-  const promotedPartyName = t(
-    "obr.roster.promotedPartyName",
-    "Owlbear room party",
-  );
-
   return (
     <PromotionPanel aria-label="Room promotion">
-      <PromotionButton
-        disabled={promoteRoom.isPending}
-        type="button"
-        onClick={() =>
-          promoteRoom.mutate({
-            obrRoomId: roomId,
-            name: promotedPartyName,
-          })
-        }
-      >
-        {promoteRoom.isPending
+      <PromotionButton disabled={isPending} type="button" onClick={promote}>
+        {isPending
           ? t("obr.roster.moving", "Moving")
           : t("obr.roster.moveParty", "Move party to scvmrack")}
       </PromotionButton>
-      {promoteRoom.isError && (
-        <PromotionError role="alert">
-          {promotionErrorMessage(
-            promoteRoom.error,
-            t(
-              "obr.roster.promoteError",
-              "Could not save this Owlbear room party",
-            ),
-          )}
-        </PromotionError>
-      )}
+      {error && <PromotionError role="alert">{error}</PromotionError>}
       <ObrRoomAttach roomId={roomId} />
     </PromotionPanel>
   );
-}
-
-function promotionErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
-
-function toAbsoluteInviteUrl(invitePath: string): string {
-  if (typeof window === "undefined") {
-    return invitePath;
-  }
-
-  return new URL(invitePath, window.location.origin).toString();
-}
-
-async function writeClipboardText(value: string): Promise<void> {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(value);
-    return;
-  }
-
-  const textarea = document.createElement("textarea");
-  textarea.value = value;
-  textarea.setAttribute("readonly", "true");
-  textarea.style.position = "fixed";
-  textarea.style.left = "-9999px";
-  textarea.style.top = "0";
-  document.body.appendChild(textarea);
-  textarea.focus();
-  textarea.select();
-
-  try {
-    if (!document.execCommand("copy")) {
-      throw new Error("Copy command failed");
-    }
-  } finally {
-    document.body.removeChild(textarea);
-  }
 }

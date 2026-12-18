@@ -5,10 +5,7 @@ import { tabSessionSnapshot, confirmTabSession } from "@/utils/tabSession";
 import { authKeys, resetRedirectControl } from "@/api";
 import { obrAuthClient } from "@/auth/obrAuthClient";
 import { useAuth } from "@/hooks/useAuth";
-import {
-  clearCurrentSearchParam,
-  SESSION_EXPIRED_QUERY_PARAM,
-} from "@/router/navigation";
+import { useSessionExpiredFlag } from "@/hooks/useSessionExpiredFlag";
 import { signInViaObrPopup } from "@tackgnol/rpgtools-shared-auth/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,6 +16,7 @@ import type { ObrSignInProgress } from "@tackgnol/rpgtools-shared-auth/client";
 // shared-auth (signInViaObrPopup). Throws Error('popup-blocked') when the
 // popup can't open — callers surface a click-to-open fallback.
 export function useObrSession() {
+  const { clearSessionExpiredFlag } = useSessionExpiredFlag();
   const auth = useAuth({ bootstrapAnonymous: true });
   const queryClient = useQueryClient();
 
@@ -59,11 +57,11 @@ export function useObrSession() {
       });
     confirmTabSession();
     resetRedirectControl();
-    await clearCurrentSearchParam(SESSION_EXPIRED_QUERY_PARAM);
+    await clearSessionExpiredFlag();
     await queryClient.invalidateQueries({ queryKey: authKeys.session() });
     await queryClient.invalidateQueries({ queryKey: obrKeys.all });
     await queryClient.invalidateQueries({ queryKey: partyKeys.obrRooms() });
-  }, [queryClient]);
+  }, [queryClient, clearSessionExpiredFlag]);
 
   const signOut = useCallback(
     () => discardObrSession(queryClient),

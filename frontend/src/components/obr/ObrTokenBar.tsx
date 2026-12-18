@@ -1,6 +1,3 @@
-import { notifyQuietly, useOwlbear } from "@/obr/owlbear";
-import { bindRoomSelectedTokens } from "@/obr/roomTokenMetadata";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   BindBar,
@@ -8,11 +5,7 @@ import {
   BindHint,
   BindStatus,
 } from "./ObrTokenBar.styles";
-import {
-  EMPTY_SELECTION_STATE,
-  readSelectedTokenBindingState,
-  useObrTokenBindingState,
-} from "@/obr/useObrTokenBindingState";
+import { useObrTokenBindingState } from "@/obr/useObrTokenBindingState";
 
 // OBR-only action strip above the sheet: bind the active scvm to the selected
 // token on the map. Notifications give feedback so the player knows it landed.
@@ -24,63 +17,10 @@ export function ObrTokenBar({
   characterName: string;
 }) {
   const { t } = useTranslation();
-  const owlbear = useOwlbear();
-  const [busy, setBusy] = useState(false);
-  const { selection, setSelection } = useObrTokenBindingState();
-
-  async function handleBind() {
-    if (!selection.hasSelection) {
-      await owlbear.notify(
-        t("obr.player.selectTokenFirst", "Select a token on the map first"),
-        "WARNING",
-      );
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const result = await bindRoomSelectedTokens({
-        roomId: owlbear.roomId(),
-        playerId: await owlbear.playerId(),
-        characterId,
-        characterName,
-      });
-      const count = result.count;
-      if (count > 0) {
-        const boundLabel = selection.hasBoundToken
-          ? t("obr.player.reboundNotification", "Re-bound")
-          : t("obr.player.boundNotification", "Bound");
-        await owlbear.notify(
-          count === 1
-            ? t("obr.player.bindSuccessOne", "{{action}} {{name}} to 1 token", {
-                action: boundLabel,
-                name: characterName,
-              })
-            : t(
-                "obr.player.bindSuccessMany",
-                "{{action}} {{name}} to {{count}} tokens",
-                { action: boundLabel, name: characterName, count },
-              ),
-          "SUCCESS",
-        );
-        setSelection(await readSelectedTokenBindingState());
-      } else {
-        setSelection(EMPTY_SELECTION_STATE);
-        await owlbear.notify(
-          t("obr.player.selectTokenFirst", "Select a token on the map first"),
-          "WARNING",
-        );
-      }
-    } catch {
-      await notifyQuietly(
-        owlbear,
-        t("obr.player.bindFailed", "Could not bind. Open a scene first."),
-        "ERROR",
-      );
-    }
-    setBusy(false);
-  }
-
+  const { selection, busy, handleBind } = useObrTokenBindingState(
+    characterId,
+    characterName,
+  );
   const selectedLabel = selection.hasSelection
     ? selection.selectedCount === 1
       ? t("obr.player.oneTokenSelected", "1 token selected")

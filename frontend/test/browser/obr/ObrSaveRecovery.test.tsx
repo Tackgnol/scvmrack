@@ -1,3 +1,4 @@
+import { SessionRouteProvider } from "@/router/SessionRouteProvider";
 import { useSyncExternalStore } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from 'vitest-browser-react';
@@ -87,7 +88,15 @@ it('keeps a rejected edit visible, offers recovery, and resends the same save af
   });
   vi.mocked(signInViaObrPopup).mockRejectedValueOnce(new Error('cancelled'))
     .mockImplementation(async () => { authenticated = true; });
-  await render(<BrowserTestProvider><QueryClientProvider client={client}><RecoverySheet /></QueryClientProvider></BrowserTestProvider>);
+  await render(
+    <BrowserTestProvider>
+      <QueryClientProvider client={client}>
+        <SessionRouteProvider>
+          <RecoverySheet />
+        </SessionRouteProvider>
+      </QueryClientProvider>
+    </BrowserTestProvider>,
+  );
   await userEvent.fill(page.getByTestId('hp-input'), '7');
   await userEvent.tab();
   await expect.poll(() => ({ count: bodies.length, search: appHistory.location.search }), { timeout: 5000 })

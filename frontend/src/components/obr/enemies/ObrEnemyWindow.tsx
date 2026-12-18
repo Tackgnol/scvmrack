@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useObrRole } from "@/hooks/useObrRole";
-import { restorePlayerCharacterId } from "@/obr/roomCharacterBinding";
+import { useObrEnemyCharacter } from "@/obr/useObrEnemyCharacter";
 import { useObrRoomId } from "@/obr/useObrRoomId";
 import { EnemyStatusScreen } from "./EnemyStatusScreen";
 import { ObrEnemyGmWindow } from "./ObrEnemyGmWindow";
@@ -18,43 +17,8 @@ export function ObrEnemyWindow({
   const role = useObrRole();
   const readyRoomId = useObrRoomId();
   const roomId = initialRoomId || readyRoomId;
-  const [playerCharacterId, setPlayerCharacterId] =
-    useState(initialCharacterId);
-  const [
-    hasAttemptedPlayerCharacterRestore,
-    setHasAttemptedPlayerCharacterRestore,
-  ] = useState(Boolean(initialCharacterId));
-
-  useEffect(() => {
-    if (
-      role !== "PLAYER" ||
-      playerCharacterId ||
-      hasAttemptedPlayerCharacterRestore
-    ) {
-      return;
-    }
-
-    let active = true;
-    void restorePlayerCharacterId()
-      .then((storedCharacterId) => {
-        if (active && storedCharacterId) {
-          setPlayerCharacterId(storedCharacterId);
-        }
-      })
-      .catch(() => {
-        // The player popover can still render a specific error state below.
-      })
-      .finally(() => {
-        if (active) {
-          setHasAttemptedPlayerCharacterRestore(true);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [hasAttemptedPlayerCharacterRestore, playerCharacterId, role]);
-
+  const { playerCharacterId, isRestoringPlayerCharacter } =
+    useObrEnemyCharacter(role === "PLAYER", initialCharacterId);
   if (!enemyId) {
     return (
       <EnemyStatusScreen
@@ -62,11 +26,6 @@ export function ObrEnemyWindow({
       />
     );
   }
-
-  const isRestoringPlayerCharacter =
-    role === "PLAYER" &&
-    !playerCharacterId &&
-    !hasAttemptedPlayerCharacterRestore;
 
   if (!roomId || !role || isRestoringPlayerCharacter) {
     return (

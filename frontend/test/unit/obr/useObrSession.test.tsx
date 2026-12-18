@@ -1,3 +1,4 @@
+import { SessionRouteProvider } from "@/router/SessionRouteProvider";
 import type { ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -65,7 +66,9 @@ function session() {
   });
   client.setQueryData(authKeys.session(), guest);
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <SessionRouteProvider>{children}</SessionRouteProvider>
+    </QueryClientProvider>
   );
   return { client, ...renderHook(() => useObrSession(), { wrapper }) };
 }

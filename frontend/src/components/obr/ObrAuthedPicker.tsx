@@ -1,5 +1,5 @@
-import { $api, type ApiLocale } from "@/api";
-import { type CharacterListItem } from "@/hooks/models";
+import type { ApiLocale } from "@/api";
+import { useObrCharacterList } from "@/obr/useObrCharacterList";
 import { Button } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import {
@@ -22,18 +22,10 @@ export function ObrAuthedPicker({
   forgeReady?: boolean;
 }) {
   const { t } = useTranslation();
-  const charactersQuery = $api.useQuery(
-    "get",
-    "/api/characters",
-    { params: { query: { locale } } },
-    { refetchOnMount: "always" },
-  );
-  const characters =
-    (charactersQuery.data as CharacterListItem[] | undefined) ?? [];
-
+  const { characters, isLoading } = useObrCharacterList(locale);
   return (
     <PickList>
-      {charactersQuery.isLoading ? (
+      {isLoading ? (
         <InlineSpinner size={20} />
       ) : (
         characters.map((character) => (

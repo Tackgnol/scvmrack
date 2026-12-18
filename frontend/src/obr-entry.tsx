@@ -1,15 +1,9 @@
 import "./instrument";
-import "@owlbear-rodeo/sdk"; // Owlbear SDK is imported only in this entry — keep it out of the main bundle.
 import { CoreProviders } from "@/CoreProviders";
-import { ObrLayout } from "@/ObrLayout";
-import { ObrCharacterRoute } from "@/components/obr/ObrCharacterRoute";
 import { ObrCardRoute } from "@/components/obr/ObrCard";
 import { ObrEnemyWindow } from "@/components/obr/ObrEnemies";
-import {
-  isObrCardView,
-  isObrEnemyView,
-  registerScvmContextMenu,
-} from "@/obr/contextMenu";
+import { isObrCardView, isObrEnemyView } from "./obr-entry.utils";
+import { ObrPanel } from "@/components/obr/ObrPanel";
 import { morkBorgTheme } from "@/theme/morkBorgTheme";
 import { CssBaseline, ThemeProvider } from "@mui/material";
 import * as Sentry from "@sentry/react";
@@ -34,10 +28,6 @@ if (isCardView) {
 }
 Sentry.setTag("obr_view", obrView);
 
-if (!isCardView && !isEnemyView) {
-  registerScvmContextMenu();
-}
-
 // OBR bypasses the app's router/layout (where ThemeProvider + CssBaseline live),
 // so the entry supplies the Mörk Borg theme itself. The createRoot error
 // handlers mirror main.tsx so uncaught render errors reach Sentry here too.
@@ -53,9 +43,7 @@ ReactDOM.createRoot(document.getElementById("root")!, {
       ) : isEnemyView ? (
         <ObrEnemyWindow />
       ) : (
-        <ObrLayout>
-          <ObrCharacterRoute />
-        </ObrLayout>
+        <ObrPanel />
       )}
     </ThemeProvider>
   </CoreProviders>,
