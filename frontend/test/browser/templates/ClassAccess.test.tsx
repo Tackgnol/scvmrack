@@ -1,3 +1,4 @@
+import { SessionRouteProvider } from '@/router/SessionRouteProvider';
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -12,7 +13,9 @@ function renderGate() {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <BrowserTestProvider>
-        <ClassAccess>Private editor</ClassAccess>
+        <SessionRouteProvider>
+          <ClassAccess>Private editor</ClassAccess>
+        </SessionRouteProvider>
       </BrowserTestProvider>
     </QueryClientProvider>,
   );

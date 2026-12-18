@@ -1,3 +1,4 @@
+import { SessionRouteProvider } from '@/router/SessionRouteProvider';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -23,7 +24,9 @@ const renderPage = async (queryClient: QueryClient) => {
   await render(
     <BrowserTestProvider>
       <QueryClientProvider client={queryClient}>
-        <PartyCharacterPage />
+        <SessionRouteProvider>
+          <PartyCharacterPage />
+        </SessionRouteProvider>
       </QueryClientProvider>
     </BrowserTestProvider>,
   );
