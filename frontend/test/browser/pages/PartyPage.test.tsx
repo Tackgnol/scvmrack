@@ -298,6 +298,15 @@ describe("PartyPage", () => {
     await expect.poll(() => mutate).toHaveBeenCalledWith(3);
   });
 
+  it("never redirects a member to another player's sheet while ownership is missing", async () => {
+    detail({ data: { ...gmParty(), role: "member" } });
+    await renderPage();
+    await expect
+      .element(page.getByText(/opening your party sheet/i))
+      .toBeVisible();
+    expect(appHistory.replace).not.toHaveBeenCalled();
+  });
+
   it("redirects a member to their own party-character URL", async () => {
     detail({
       data: {

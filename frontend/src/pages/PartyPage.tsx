@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { PartyManagementView } from "@/components/organisms/party/PartyManagementView";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { appHistory } from "@/router/history";
@@ -14,6 +14,19 @@ function getPartyId(pathname: string): string | null {
   return match?.[1] ? decodeURIComponent(match[1]) : null;
 }
 
+function MemberSheetRedirect({
+  partyId,
+  characterId,
+}: {
+  partyId: string;
+  characterId: string;
+}) {
+  useEffect(() => {
+    void appHistory.replace(buildPartyCharacterPath(partyId, characterId));
+  }, [partyId, characterId]);
+  return null;
+}
+
 export function PartyPage() {
   const pathname = useSyncExternalStore(
     subscribeToHistory,
@@ -22,15 +35,6 @@ export function PartyPage() {
   );
   const partyId = getPartyId(pathname);
 
-  const handleOpenMemberSheet = useCallback(
-    (targetPartyId: string, characterId: string) => {
-      void appHistory.replace(
-        buildPartyCharacterPath(targetPartyId, characterId),
-      );
-    },
-    [],
-  );
-
   if (!partyId) {
     return <NotFoundPage seoNoIndex />;
   }
@@ -38,7 +42,7 @@ export function PartyPage() {
   return (
     <PartyManagementView
       partyId={partyId}
-      onOpenMemberSheet={handleOpenMemberSheet}
+      memberRedirect={MemberSheetRedirect}
       notFoundFallback={<NotFoundPage seoNoIndex />}
     />
   );
