@@ -1,11 +1,6 @@
-import { useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { STANDALONE_CREATION_SCOPE, type CreationScope } from '@/api/creationScope';
-import { Seo } from '@/seo/Seo';
-import { ForgeFlow } from '@/components/organisms/character-create/ForgeFlow';
-import { useCharacter } from '@/CharacterContext/CharacterContext';
-import type { CharacterResponse } from '@/hooks/models';
-import { ObrForgeComplete } from './ObrForgeComplete';
+import { CharacterForge } from '@/components/organisms/CharacterForge/CharacterForge';
+import { useMemo } from 'react';
+import type { CreationScope } from '@/api/creationScope';
 
 function readCreationScope(search: string): CreationScope {
   const params = new URLSearchParams(search);
@@ -14,35 +9,11 @@ function readCreationScope(search: string): CreationScope {
   if (roomId && playerId) {
     return { kind: 'obr-room', roomId, playerId };
   }
-  return STANDALONE_CREATION_SCOPE;
+  return { kind: 'standalone' };
 }
+
 export function CharacterCreatePage() {
-  const { t } = useTranslation();
-  const { adoptCreatedCharacter } = useCharacter();
   const search = window.location.search;
   const scope = useMemo(() => readCreationScope(search), [search]);
-  const [obrForged, setObrForged] = useState(false);
-  const onCreated = (character: CharacterResponse) => {
-    if (scope.kind === 'obr-room') {
-      setObrForged(true);
-      return;
-    }
-    adoptCreatedCharacter(character);
-  };
-
-  return (
-    <>
-      <Seo
-        title={t('create.seoTitle', 'Forge a Scvm')}
-        description="Pick a class, roll, re-roll, and create your MORK BORG character."
-        path="/character/create"
-        noIndex
-      />
-
-      {obrForged ? <ObrForgeComplete /> : <ForgeFlow
-        onCreated={onCreated}
-        scope={scope}
-      />}
-    </>
-  );
+  return <CharacterForge key={search} scope={scope} />;
 }

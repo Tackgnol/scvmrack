@@ -105,6 +105,17 @@ describe('LandingPage', () => {
     ).toBe(false);
   });
 
+  it('drops the previous account’s sheet link when the session changes', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => [{ id: 'previous' }] });
+    const view = await renderLanding();
+    const link = page.getByRole('link', { name: /open sheet/i });
+    await expect.element(link).toHaveAttribute('href', '/character/previous');
+
+    mockAuth.current = { user: null };
+    await view.rerender(<BrowserTestProvider><LandingPage /></BrowserTestProvider>);
+    await expect.element(link).toHaveAttribute('href', '/character/new');
+  });
+
   it('does not pre-generate a character from the landing page', async () => {
     await renderLanding();
 
