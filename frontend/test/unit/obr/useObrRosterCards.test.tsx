@@ -17,7 +17,8 @@ import { bindRoomSelectedTokens } from "@/obr/roomTokenMetadata";
 import { obrKeys } from "@/api/obrKeys";
 import { usePartyStream } from "@/hooks/usePartyStream";
 
-vi.mock("@/obr/useObrRoomId", () => ({ useObrRoomId: () => "room" }));
+const roomState = vi.hoisted(() => ({ id: "room" as string | null }));
+vi.mock("@/obr/useObrRoomId", () => ({ useObrRoomId: () => roomState.id }));
 vi.mock("@/hooks/usePartyStream", () => ({ usePartyStream: vi.fn() }));
 vi.mock("@/obr/sceneCleanup", () => ({ finishSceneCleanup: vi.fn() }));
 vi.mock("@/obr/roomTokenMetadata", () => ({
@@ -72,9 +73,12 @@ const empty: RoomParticipation = {
   canManage: true,
 };
 beforeEach(() => {
+  roomState.id = "room";
   vi.mocked(fetchRoomParticipation).mockReset().mockResolvedValue(empty);
   vi.mocked(removeRoomCharacter).mockReset();
   vi.mocked(finishSceneCleanup).mockReset().mockResolvedValue(true);
+  vi.mocked(usePartyStream).mockClear();
+  sendMessage.mockClear();
 });
 function roster() {
   const client = new QueryClient({
@@ -209,7 +213,7 @@ it("fails the refresh when the cards request fails instead of reporting success 
   unsubscribe();
 });
 
-it("invalidates OBR room participations when the party stream reports a roster change (RPG-403)", async () => {
+it("invalidates only the active room's OBR participation when the party stream reports a roster change (RPG-403)", async () => {
   const { client } = roster();
   const invalidateSpy = vi.spyOn(client, "invalidateQueries");
   const streamCalls = vi.mocked(usePartyStream).mock.calls;
@@ -220,8 +224,107 @@ it("invalidates OBR room participations when the party stream reports a roster c
   options?.onRosterChanged?.();
 
   expect(invalidateSpy).toHaveBeenCalledWith({
-    queryKey: obrKeys.participations(),
+    queryKey: obrKeys.participation("room"),
   });
+});
+
+it("refreshes only active OBR cards for the current room on character updates", async () => {
+  const { client } = roster();
+  const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+  const lastCall = vi.mocked(usePartyStream).mock.lastCall;
+  const options = lastCall?.[1];
+  expect(options?.onChanged).toBeTypeOf("function");
+
+  options?.onChanged?.();
+
+  await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(1));
+  expect(invalidateSpy).toHaveBeenCalledWith({
+    queryKey: obrKeys.roomCards("room"),
+  });
+});
+
+it("gates the party stream subscription on roomId, canManage, and partyId", async () => {
+  vi.mocked(fetchRoomParticipation).mockResolvedValue({
+    ...empty,
+    partyId: "party-1",
+    memberIds: ["scvm-1", "scvm-2"],
+    canManage: false,
+  });
+  roster();
+  await waitFor(() =>
+    expect(vi.mocked(usePartyStream).mock.lastCall?.[0]).toBe("party-1"),
+  );
+
+  const playerCall = vi.mocked(usePartyStream).mock.lastCall;
+  expect(playerCall?.[1]?.enabled).toBe(false);
+
+  vi.mocked(fetchRoomParticipation).mockResolvedValue({
+    ...empty,
+    partyId: "party-1",
+    memberIds: ["scvm-1", "scvm-2"],
+    canManage: true,
+  });
+  roster();
+  await waitFor(() =>
+    expect(vi.mocked(usePartyStream).mock.lastCall?.[1]?.enabled).toBe(
+      true,
+    ),
+  );
+  expect(vi.mocked(usePartyStream).mock.lastCall?.[1]?.memberIds).toEqual([
+    "scvm-1",
+    "scvm-2",
+  ]);
+});
+
+it("discards late stream callbacks and in-flight removal responses after switching Owlbear rooms", async () => {
+  let resolveRemoval!: (value: RoomParticipation) => void;
+  vi.mocked(removeRoomCharacter).mockImplementation(
+    () =>
+      new Promise<RoomParticipation>((resolve) => {
+        resolveRemoval = resolve;
+      }),
+  );
+  vi.mocked(fetchRoomParticipation).mockImplementation(async (id) => ({
+    ...empty,
+    partyId: `party-${id}`,
+    canManage: true,
+  }));
+
+  const { result, rerender, client } = roster();
+  await waitFor(() =>
+    expect(vi.mocked(usePartyStream).mock.lastCall?.[0]).toBe("party-room"),
+  );
+
+  const roomACallbacks = vi.mocked(usePartyStream).mock.lastCall?.[1];
+  let removalPromise!: Promise<void>;
+  act(() => {
+    removalPromise = result.current.removeFromRoster("scvm");
+  });
+
+  // Switch to room B while room A's removal is still in flight.
+  roomState.id = "room-b";
+  rerender();
+  await waitFor(() =>
+    expect(vi.mocked(usePartyStream).mock.lastCall?.[0]).toBe(
+      "party-room-b",
+    ),
+  );
+
+  const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+  const setQueryDataSpy = vi.spyOn(client, "setQueryData");
+
+  // Late callbacks captured from room A must be ignored after switching to room B.
+  roomACallbacks?.onChanged?.();
+  roomACallbacks?.onRosterChanged?.();
+  expect(invalidateSpy).not.toHaveBeenCalled();
+
+  // Resolving room A's in-flight removal must not overwrite room B's state or broadcast.
+  resolveRemoval({ ...empty, partyId: "party-room", memberIds: [] });
+  await act(async () => {
+    await removalPromise;
+  });
+  expect(setQueryDataSpy).not.toHaveBeenCalled();
+  expect(sendMessage).not.toHaveBeenCalled();
 });
 
 it("refetches room participation on reopen under the 5-minute staleTime default even when cached canManage is false (RPG-403)", async () => {
@@ -249,4 +352,25 @@ it("refetches room participation on reopen under the 5-minute staleTime default 
   const reopened = renderHook(() => useObrRosterCards(), { wrapper });
   await waitFor(() => expect(fetchRoomParticipation).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(reopened.result.current.canManage).toBe(true));
+});
+
+it("ignores an earlier visit's cleanup while the next room loads independently", async () => {
+  const { result, rerender } = roster();
+  let resolveFirst!: (value: RoomParticipation) => void;
+  vi.mocked(fetchRoomParticipation).mockReturnValueOnce(
+    new Promise<RoomParticipation>((resolve) => {
+      resolveFirst = resolve;
+    }),
+  );
+  const firstCleanup = result.current.retrySceneCleanup();
+  roomState.id = "room-b";
+  rerender();
+  await act(async () => result.current.retrySceneCleanup());
+  expect(finishSceneCleanup).toHaveBeenCalledWith("room-b", empty);
+
+  roomState.id = "room";
+  rerender();
+  resolveFirst(empty);
+  await act(async () => firstCleanup);
+  expect(finishSceneCleanup).toHaveBeenCalledTimes(1);
 });

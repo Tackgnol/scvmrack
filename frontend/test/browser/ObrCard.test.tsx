@@ -20,7 +20,7 @@ type TestItem = {
   metadata: Record<string, unknown>;
 };
 
-const sampleCard: ObrCardCharacter = {
+const sampleCard = {
   id: "f15c7ec3-dad2-4f65-8b69-0f1f642c7d29",
   name: "Karg",
   className: "Hermetyczny pustelnik",
@@ -49,7 +49,7 @@ const sampleCard: ObrCardCharacter = {
   bodyDescription: "gaunt",
   trait1: "grim",
   trait2: "patient",
-};
+} satisfies ObrCardCharacter;
 
 const obrApiMock = vi.hoisted(() => ({
   fetchObrCards: vi.fn<() => Promise<import("@/components/obr/ObrCard").ObrCardCharacter[]>>(
@@ -179,6 +179,33 @@ describe("ObrCardRoute", () => {
 
     await expect.element(page.getByRole("status")).toBeVisible();
     await expect.element(page.getByText("NIE ZNALEZIONO SCVM")).toBeVisible();
+  });
+
+  it.each([
+    ["room-2", sampleCard.id],
+    ["room-1", "other-character"],
+  ])("removes the previous card before loading %s / %s", async (roomId, characterId) => {
+    const client = new QueryClient();
+    const card = (room: string, id: string) => (
+      <BrowserTestProvider>
+        <QueryClientProvider client={client}>
+          <ObrCardRoute roomId={room} characterId={id} />
+        </QueryClientProvider>
+      </BrowserTestProvider>
+    );
+    let finish!: (cards: ObrCardCharacter[]) => void;
+    obrApiMock.fetchObrCards.mockResolvedValueOnce([sampleCard]).mockReturnValueOnce(
+      new Promise<ObrCardCharacter[]>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const view = await render(card("room-1", sampleCard.id));
+    await expect.element(page.getByText("Karg")).toBeVisible();
+    await view.rerender(card(roomId, characterId));
+    await expect.element(page.getByRole("status")).toBeVisible();
+    await expect.element(page.getByText("Karg")).not.toBeInTheDocument();
+    finish([{ ...sampleCard, id: characterId, name: "New card" }]);
+    await expect.element(page.getByText("New card")).toBeVisible();
   });
 
   it("REGRESSION: keeps the previous card visible while a locale switch refetches (RPG-56)", async () => {

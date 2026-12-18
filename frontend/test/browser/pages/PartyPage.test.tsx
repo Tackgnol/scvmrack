@@ -167,19 +167,30 @@ describe("PartyPage", () => {
       .toBeVisible();
   });
 
-  it("refetches every member card when the stream reconnects", async () => {
-    const queryClient = new QueryClient();
-    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-    await renderPage(queryClient);
+  it("delegates live member refreshes to usePartyStream once the party loads", async () => {
+    await renderPage();
     await expect.element(page.getByText("Vrax")).toBeVisible();
 
-    mockedStream.mock.lastCall?.[1]?.onReconnected?.();
+    expect(mockedStream).toHaveBeenLastCalledWith(
+      "p1",
+      expect.objectContaining({
+        enabled: true,
+        memberIds: ["c1"],
+      }),
+    );
+  });
 
-    await expect
-      .poll(() => invalidate)
-      .toHaveBeenCalledWith({
-        queryKey: ["get", "/api/characters/{id}", { params: { path: { id: "c1" } } }],
-      });
+  it("keeps the party stream disabled while the party detail is still loading", async () => {
+    detail({ data: undefined, isLoading: true });
+    await renderPage();
+
+    expect(mockedStream).toHaveBeenLastCalledWith(
+      "p1",
+      expect.objectContaining({
+        enabled: false,
+        memberIds: [],
+      }),
+    );
   });
 
   it("regenerates the invite link", async () => {

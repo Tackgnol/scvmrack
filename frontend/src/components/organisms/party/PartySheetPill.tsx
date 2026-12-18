@@ -11,7 +11,7 @@ import {
   useTheme,
 } from '@mui/material';
 import { keyframes } from '@mui/system';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 type PartySheetPillProps = {
@@ -147,14 +147,23 @@ export function PartySheetPill({ partyId, characterId }: PartySheetPillProps) {
   );
   const [open, setOpen] = useState(false);
   const partyQuery = usePartyDetail(partyId);
+  const party = partyQuery.data;
+  const memberIds = useMemo(() => {
+    const ids = (party?.members ?? []).map((member) => member.characterId);
+    if (characterId && !ids.includes(characterId)) {
+      ids.push(characterId);
+    }
+    return ids;
+  }, [party?.members, characterId]);
   const stream = usePartyStream(partyId, {
     enabled: Boolean(partyId),
+    memberIds,
+    ownerKey: characterId,
     onClosed: () => setOpen(false),
   });
   const { clearChangedFields } = stream;
   const changedFields = stream.changedFieldsByCharacter[characterId] ?? [];
   const shouldPulse = changedFields.length > 0 && !prefersReducedMotion;
-  const party = partyQuery.data;
   const members = (party?.members ?? []).map((member) => ({
     id: member.characterId,
     name: member.name,
