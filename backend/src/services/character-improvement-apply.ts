@@ -2,11 +2,8 @@ import { Prisma } from '@prisma/client';
 import { Roller, OSRandomEngine } from '@tackgnol/rpg-tools-roller';
 import { abilityGrantedItems } from '../lib/class-grants.js';
 import { hydrateInventoryUses } from './inventory-uses.js';
-import {
-  ABILITY_STATS,
-  buildAppliedImprovement,
-  type ImprovementDraft,
-} from '../lib/getting-better.js';
+import { ABILITY_STATS } from '../lib/ability-modifier-values.js';
+import { buildAppliedImprovement, type ImprovementDraft } from '../lib/getting-better.js';
 import type {
   ImprovementCharacterRow,
   ClassAbilityRow,

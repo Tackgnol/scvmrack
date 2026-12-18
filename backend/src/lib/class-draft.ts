@@ -5,7 +5,7 @@
  * Language and stat lists come from the app-wide definitions; nothing here re-declares them.
  */
 import { SUPPORTED_LOCALES, type SupportedLocale } from '../config/locales.js';
-import { ABILITY_STATS, type AbilityStat } from './ability-modifiers.js';
+import { ABILITY_STATS, type AbilityStat } from './ability-modifier-values.js';
 import type { GettingBetterRule } from './class-enum-values.js';
 import type { ClassSpec, StatDice } from './generate-character.js';
 import { CLASSLESS_DEFAULTS } from './classless-defaults.js';
@@ -13,13 +13,6 @@ import type { FromSchema } from 'json-schema-to-ts';
 import type { ClassDraftSchema } from '../schemas/custom-class.js';
 
 import type { ClassItemType, TableDie } from './class-draft-values.js';
-
-export {
-  LIMIT_LIST, LIMIT_TEXT, LIMIT_NAME, TABLE_DICE, DIE_FACES, STAT_DIE_FACES, OMEN_DICE,
-  WEAPON_DICE, ARMOR_DICE, SILVER_DICE, PET_ACTION_DICE, ARMOR_TIERS, CLASS_ITEM_TYPES,
-  WEAPON_REACHES, WEAPON_AMMO, GEAR_EFFECTS, GEAR_KINDS, PET_ACTIONS,
-  type TableDie, type ClassItemType,
-} from './class-draft-values.js';
 
 export type Localized = Record<SupportedLocale, string>;
 /** An origin's text; a saved origin carries its translation key so edits keep it stable. */

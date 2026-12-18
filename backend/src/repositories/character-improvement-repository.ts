@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import prisma from '../lib/prisma.js';
 import type { AbilityGrants } from '../lib/class-grants.js';
 import type { AbilityOrder } from '../lib/ability-order.js';
-import type { GettingBetterRule } from '../lib/getting-better-types.js';
+import type { GettingBetterRule } from '../lib/class-enum-values.js';
 import { advisoryLock } from './advisory-lock.js';
 import { characterVersionGuard } from './character-tx.js';
 

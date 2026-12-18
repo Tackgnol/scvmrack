@@ -3,7 +3,8 @@ import { mock, test } from 'node:test';
 
 import { Prisma } from '@prisma/client';
 import type { Roller } from '@tackgnol/rpg-tools-roller';
-import { ABILITY_STATS, statToModifier } from '../../src/lib/ability-modifiers.js';
+import { ABILITY_STATS } from '../../src/lib/ability-modifier-values.js';
+import { statToModifier } from '../../src/lib/ability-modifiers.js';
 import { randomSectionSeeds, seededRollerFor } from '../../src/lib/draft-seeds.js';
 import { rollCharacter, type ClassSpec, type RollInputs } from '../../src/lib/generate-character.js';
 import { baseTables, bookClassSpec, bookStatDice } from './roll-inputs-fixture.js';

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { DRAFT_SECTIONS } from '../../src/lib/draft-section-values.js';
 import {
-  DRAFT_SECTIONS,
   SEED_PATTERN,
   isSectionSeeds,
   randomSectionSeeds,

@@ -1,5 +1,3 @@
-export { ABILITY_STATS, MODIFIER_CONTEXTS, type AbilityStat } from './ability-modifier-values.js';
-
 export function statToModifier(stat: number): number {
   if (stat <= 4) {
     return -3;

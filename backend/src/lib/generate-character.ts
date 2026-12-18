@@ -27,15 +27,9 @@ import { abilityGrantedItems, type AbilityGrants } from './class-grants.js';
 import { byClassOrder } from './ability-order.js';
 import { CLASSLESS_DEFAULTS } from './classless-defaults.js';
 import { fillInventoryUses } from './inventory.js';
-import type {
-  AbilityStat,
-  ClasslessStatOption,
-  RollerFor,
-} from './draft-seeds.js';
-import {
-  ABILITY_STATS,
-  normalizeDropLowestAbilities,
-} from './draft-seeds.js';
+import { ABILITY_STATS, type AbilityStat } from './ability-modifier-values.js';
+import type { ClasslessStatOption, RollerFor } from './draft-seeds.js';
+import { normalizeDropLowestAbilities } from './draft-seeds.js';
 
 // ── Internal types ─────────────────────────────────────────────────────────────
 

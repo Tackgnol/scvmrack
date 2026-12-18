@@ -1,7 +1,5 @@
-import type { AbilityStat } from './ability-modifiers.js';
-
-export type { AbilityStat } from './ability-modifiers.js';
-export { ABILITY_STATS } from './ability-modifiers.js';
+import type { AbilityStat } from './ability-modifier-values.js';
+import type { GettingBetterRule } from './class-enum-values.js';
 
 export type RollSource = 'server' | 'table';
 
@@ -69,9 +67,6 @@ export type SpecialtyRoll = SpecialtySlot & {
   roll: RollValue;
 };
 
-import type { GettingBetterRule } from './class-enum-values.js';
-
-export type { GettingBetterRule };
 
 /** One held specialty: keep it, or swap it for the pre-rolled replacement (null when none is free). */
 export type SpecialtyChoice = {

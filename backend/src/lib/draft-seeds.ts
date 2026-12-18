@@ -11,13 +11,8 @@ import { Roller } from '@tackgnol/rpg-tools-roller';
 // Deliberate prod import: the test-utils subpath is where the package exports
 // its deterministic seedable engine, which this feature is built on.
 import { ChaCha20Engine } from '@tackgnol/rpg-tools-roller/test-utils';
-import { ABILITY_STATS, type AbilityStat } from './ability-modifiers.js';
-
-export { ABILITY_STATS, type AbilityStat } from './ability-modifiers.js';
-
+import { ABILITY_STATS, type AbilityStat } from './ability-modifier-values.js';
 import { DRAFT_SECTIONS, type DraftSection, type SectionSeeds } from './draft-section-values.js';
-
-export { DRAFT_SECTIONS, type DraftSection, type SectionSeeds } from './draft-section-values.js';
 export type RollerFor = (section: DraftSection) => Roller;
 
 export interface ClasslessStatOption {

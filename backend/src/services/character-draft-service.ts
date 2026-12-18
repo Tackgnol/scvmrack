@@ -2,12 +2,11 @@ import { OSRandomEngine, Roller } from '@tackgnol/rpg-tools-roller';
 import { translatedClassTexts } from './class-translations.js';
 import { hydrateCharacterRow } from './get-character-full.js';
 import type { DraftPreview } from '../schemas/draft.js';
+import type { AbilityStat } from '../lib/ability-modifier-values.js';
+import type { DraftSection, SectionSeeds } from '../lib/draft-section-values.js';
 import {
-  type AbilityStat,
   type CharacterDraft,
   type ClasslessStatOption,
-  type DraftSection,
-  type SectionSeeds,
   normalizeDropLowestAbilities,
   randomSectionSeeds,
   randomSeed,
