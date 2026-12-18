@@ -1,13 +1,7 @@
 import type { IncomingHttpHeaders } from 'node:http';
-import { obrBindingsRepository } from '../repositories/obr-bindings-repository.js';
+import type { ObrCharacterAccessContext } from '../types/obr-character-access.js';
 
 const MAX_OBR_HEADER_LENGTH = 256;
-
-export type ObrCharacterAccessContext = {
-  roomId: string;
-  playerId: string;
-  connectionId?: string | null;
-};
 
 export function readObrCharacterAccessHeaders(
   headers: IncomingHttpHeaders
@@ -23,22 +17,6 @@ export function readObrCharacterAccessHeaders(
     playerId,
     connectionId: readHeader(headers['x-obr-connection-id']),
   };
-}
-
-export async function hasObrPlayerCharacterAccess(
-  characterId: string,
-  context: ObrCharacterAccessContext | null | undefined
-): Promise<boolean> {
-  if (!context) {
-    return false;
-  }
-
-  const binding = await obrBindingsRepository.getPlayerBinding(
-    context.roomId,
-    context.playerId
-  );
-
-  return binding?.characterId === characterId;
 }
 
 function readHeader(value: string | string[] | undefined): string | null {

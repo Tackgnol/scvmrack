@@ -1,32 +1,10 @@
 import { apiError } from '../errors.js';
-import type { Class, ClassSource, ClassStatus, ClassVisibility, GettingBetterRule, Prisma } from '@prisma/client';
-
-export type { ClassSource, ClassStatus, ClassVisibility, GettingBetterRule };
-
-/**
- * Lists every value of a database enum as a tuple JSON schemas can use.
- * Compiles only when the tuple names exactly the enum's values, so the API cannot drift from the schema.
- */
-export const enumValues =
-  <T extends string>() =>
-  <const A extends readonly T[]>(values: A & ([T] extends [A[number]] ? unknown : never)): A =>
-    values;
-
-export const CLASS_STATUSES = enumValues<ClassStatus>()(['draft', 'active', 'archived']);
-export const CLASS_VISIBILITIES = enumValues<ClassVisibility>()(['private', 'public']);
-export const GETTING_BETTER_RULES = enumValues<GettingBetterRule>()(['book', 'book_plus_ability', 'specialist']);
-
-/** Prefix of every translation key a Custom Class owns (`cc.<classId>.…`); Book keys never use it. */
-const CUSTOM_CLASS_KEY_PREFIX = 'cc.';
+import type { ClassSource, ClassStatus, ClassVisibility } from './class-enum-values.js';
+import { CUSTOM_CLASS_KEY_PREFIX } from './class-draft-values.js';
 
 /** The root every key of one Custom Class hangs off, e.g. `cc.12` for `cc.12.name`. */
 export function customClassKeyRoot(classId: number): string {
   return `${CUSTOM_CLASS_KEY_PREFIX}${classId}`;
-}
-
-/** JSON-schema pattern for a Custom Class's numbered `kind` key, e.g. `cc.12.origin.3`. */
-export function customClassKeyPattern(kind: string): string {
-  return `^${CUSTOM_CLASS_KEY_PREFIX.replace('.', '\\.')}[0-9]{1,9}\\.${kind}\\.[0-9]{1,9}$`;
 }
 
 /** Whether a translation or ability key belongs to a Custom Class rather than the Book. */
@@ -35,10 +13,16 @@ export function isCustomClassKey(key: string): boolean {
 }
 
 /** The columns that identify one version of a class and decide who may see it. */
-export type ClassVersionRef = Pick<
-  Class,
-  'id' | 'lineageId' | 'version' | 'source' | 'status' | 'visibility' | 'ownerUserId' | 'takenDownAt'
->;
+export type ClassVersionRef = {
+  id: number;
+  lineageId: string;
+  version: number;
+  source: ClassSource;
+  status: ClassStatus;
+  visibility: ClassVisibility;
+  ownerUserId: string | null;
+  takenDownAt: Date | null;
+};
 
 /** The text a moderation removal puts in place of a class's user-written content. */
 export const REMOVAL_MARKER = '[removed by moderation]';
@@ -49,13 +33,17 @@ export const REMOVAL_MARKER = '[removed by moderation]';
  */
 
 /** `isAvailable` as a database filter, for queries that must agree with it. */
-export const availableWhere = { status: 'active', takenDownAt: null } satisfies Prisma.ClassWhereInput;
+export const availableWhere = { status: 'active' as ClassStatus, takenDownAt: null };
 
 /** `mayUse` as a database filter, for queries that must agree with it. */
 export function usableByWhere(viewerId: string) {
   return {
-    OR: [{ source: { not: 'user' } }, { visibility: 'public' }, { ownerUserId: viewerId }],
-  } satisfies Prisma.ClassWhereInput;
+    OR: [
+      { source: { not: 'user' as ClassSource } },
+      { visibility: 'public' as ClassVisibility },
+      { ownerUserId: viewerId },
+    ],
+  };
 }
 
 /** Whether a class version can be used at all: active and not taken down. */

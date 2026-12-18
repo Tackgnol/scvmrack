@@ -5,7 +5,7 @@ import { POOL_GROUPS } from '../lib/class-pool-groups.js';
 import { PARTY_NAME_MAX_LENGTH } from '../config/party.js';
 import type { FromSchema } from 'json-schema-to-ts';
 import { SUPPORTED_LOCALES } from '../config/locales.js';
-import { GETTING_BETTER_RULES } from '../lib/class-model.js';
+import { GETTING_BETTER_RULES } from '../lib/class-enum-values.js';
 
 import { NO_NULL_BYTE_PATTERN } from './character.js';
 

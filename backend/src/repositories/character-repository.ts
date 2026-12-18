@@ -1,5 +1,10 @@
 import prisma from '../lib/prisma.js';
 import { Prisma } from '@prisma/client';
+
+/** What `create` takes: a character row as the database stores it, foreign keys included. */
+export type CharacterCreateData = Prisma.CharacterUncheckedCreateInput;
+/** What `update` takes: the columns a write changes. */
+export type CharacterUpdateData = Prisma.CharacterUpdateInput;
 import type { CharacterData } from '../lib/generate-character.js';
 import { advisoryLock } from './advisory-lock.js';
 import {

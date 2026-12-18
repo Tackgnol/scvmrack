@@ -1,5 +1,5 @@
-import type { Prisma } from '@prisma/client';
 import { apiError, notFound, type ApiHttpError } from '../errors.js';
+import type { CharacterCreateData } from '../repositories/character-repository.js';
 import { positiveIntFromEnv } from '../lib/env-int.js';
 import type { PartyEvent, PartyEventBus } from '../plugins/party-bus.js';
 import {
@@ -42,7 +42,7 @@ export type TakeSeat = {
     }
   | {
       /** A new scvm, inserted already seated. */
-      create: Prisma.CharacterUncheckedCreateInput;
+      create: CharacterCreateData;
       obrBinding?: { roomId: string; playerId: string };
       /** A guest whose scvm are deleted as this one is forged: their seats do not count. */
       replacingGuest?: string;

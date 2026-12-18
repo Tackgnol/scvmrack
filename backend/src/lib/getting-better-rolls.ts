@@ -5,10 +5,9 @@ import {
   assertRollValue,
   rollValue,
 } from './getting-better-roll-value.js';
+import { ABILITY_STATS, type AbilityStat } from './ability-modifier-values.js';
 import {
-  ABILITY_STATS,
   GettingBetterRuleError,
-  type AbilityStat,
   type GettingBetterCatalog,
   type GettingBetterRoller,
   type HpImprovementCharacter,

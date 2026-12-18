@@ -99,12 +99,13 @@ Follow **Page → Component → Feature hook** for UI feature access. Pages pass
 backend/
 ├── src/
 │   ├── routes/          # Fastify route handlers, autoloaded under /api — THIN controllers only
+│   ├── http/            # Transport-only HTTP helpers (rate-limit config, request header parsers) — no DB/services
 │   ├── services/        # Business logic; return a stable ServiceResult (see API Layering)
 │   ├── repositories/    # ALL Prisma / external data access lives here
 │   ├── plugins/         # Fastify plugins (autoloaded); rpgtools-auth.ts = shared auth, CSRF, helmet, rate limiting
 │   ├── lib/             # Prisma client, character generation/reads, integration helpers
 │   ├── schemas/         # JSON schema validation
-│   └── types/           # TypeScript types
+│   └── types/           # Neutral TypeScript types shared across layers (e.g. parsed HTTP context)
 ├── prisma/              # Prisma schema and migrations
 ├── init/                # Raw SQL, applied in order by migrate.js
 │   ├── 01-extensions/   # PostgreSQL extensions
@@ -150,6 +151,8 @@ All backend route groups follow one layering. **Keep new endpoints in this shape
 - **Repository** (`src/repositories/*-repository.ts`) — the ONLY place that touches Prisma / external systems. No business logic.
 - **Service** (`src/services/*-service.ts`) — all logic (ownership, validation, orchestration). Returns a stable `ServiceResult<T>` (`{ ok: true, value } | { ok: false, error: ApiHttpError }`) from `src/services/result.ts`; map unexpected errors with the shared `unexpected(log, ...)` helper.
 - **Controller** (`src/routes/**/index.ts`) — thin HTTP↔service translation using `sendServiceError(reply, request, error)`: domain failures (4xx) are sent to the client; server failures (5xx) are re-thrown so the central error handler renders them and reports to Sentry.
+- **HTTP helpers** (`src/http/*.ts`) — transport-only configuration and header parsing (e.g. `limitMax`/`reportLimit` in `src/http/rate-limits.ts`, `readObrCharacterAccessHeaders` in `src/http/obr-character-access.ts`). Never import Prisma, repositories, or services from `src/http/`.
+- **Route → service context handoff** — a new route validates wire shapes with Fastify JSON schemas, reads `request.appSession`, parses any transport headers via `src/http/` into a plain neutral input type from `src/types/` (e.g. `ObrCharacterAccessContext`), and passes those plain inputs along with `request.log` to its service. Services own session, ownership, and binding checks.
 - Services accept a `ServiceLogger` (`request.log` satisfies it). Unit-test services with mocked repositories/lib; repository tests are intentionally skipped (they'd only exercise Prisma).
 
 ### Character Editing

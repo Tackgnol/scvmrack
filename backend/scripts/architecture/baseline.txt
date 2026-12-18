@@ -41,27 +41,6 @@ RPG-427 ui-internals frontend/src/pages/PartyCharacterPage.tsx useQueryClient@13
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx @tanstack/react-query#useQueryClient
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx frontend/src/api/characterCache.ts#markCharacterStale
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx useQueryClient@13ce40502515
-RPG-431 domain-io backend/src/lib/obr-character-access.ts backend/src/repositories/obr-bindings-repository.ts#obrBindingsRepository
-RPG-431 route-service backend/src/routes/characters/index.ts backend/src/lib/obr-character-access.ts#readObrCharacterAccessHeaders
-RPG-432 domain-io backend/src/lib/class-attribution.ts type backend/src/lib/class-model.ts#ClassSource -> type @prisma/client#ClassSource
-RPG-432 domain-io backend/src/lib/class-draft.ts type backend/src/lib/class-model.ts#GettingBetterRule -> type @prisma/client#GettingBetterRule
-RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#Class
-RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#ClassSource
-RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#ClassStatus
-RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#ClassVisibility
-RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#GettingBetterRule
-RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#Prisma
-RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#Ability
-RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#AbilityTableRow
-RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#Class
-RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#ClassAbilityModifier
-RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#Prisma
-RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#Translation
-RPG-432 domain-io backend/src/lib/draft-seeds.ts node:crypto#randomBytes
-RPG-432 domain-io backend/src/lib/getting-better-class-ability.ts type backend/src/lib/getting-better-types.ts#GettingBetterRule -> type @prisma/client#GettingBetterRule
-RPG-432 domain-io backend/src/lib/getting-better-types.ts type backend/src/lib/class-model.ts#GettingBetterRule -> type @prisma/client#GettingBetterRule
-RPG-432 domain-io backend/src/lib/moderation-model.ts type @prisma/client#ModerationReportReason
-RPG-432 domain-io backend/src/lib/moderation-model.ts type @prisma/client#ModerationReportStatus
 RPG-432 feature-routing frontend/src/hooks/useAuth.ts frontend/src/router/history.ts#appHistory
 RPG-432 feature-routing frontend/src/hooks/useAuth.ts frontend/src/router/navigation.ts#navigateToLoggedOut
 RPG-432 feature-routing frontend/src/hooks/useCharacterId.ts frontend/src/router/history.ts#appHistory
@@ -118,52 +97,6 @@ RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/hooks/useEqui
 RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/hooks/useEquipmentSections.ts#isPetItem@028add306c9c
 RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/hooks/useEquipmentSections.ts#isScrollItem
 RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/hooks/useEquipmentSections.ts#isScrollItem@4ebf4103ec77
-RPG-432 plugin-io backend/src/plugins/test-routes.ts backend/src/lib/prisma.ts#default
-RPG-432 plugin-io backend/src/plugins/test-routes.ts prisma@25d5c0cd0567
-RPG-432 plugin-io backend/src/plugins/test-routes.ts prisma@2e2c2233491b
-RPG-432 schema-runtime backend/src/schemas/character.ts backend/src/lib/ability-modifiers.ts#ABILITY_STATS
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/ability-modifiers.ts#ABILITY_STATS
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/ability-modifiers.ts#MODIFIER_CONTEXTS
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#ARMOR_DICE
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#ARMOR_TIERS
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#CLASS_ITEM_TYPES
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#DIE_FACES
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#GEAR_EFFECTS
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#GEAR_KINDS
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#LIMIT_LIST
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#LIMIT_NAME
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#LIMIT_TEXT
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#OMEN_DICE
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#PET_ACTIONS
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#PET_ACTION_DICE
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#SILVER_DICE
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#STAT_DIE_FACES
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#TABLE_DICE
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#WEAPON_AMMO
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#WEAPON_DICE
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-draft.ts#WEAPON_REACHES
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-items.ts#CLASS_ITEM_KEY
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-model.ts#CLASS_STATUSES
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-model.ts#CLASS_VISIBILITIES
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-model.ts#GETTING_BETTER_RULES
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-model.ts#customClassKeyPattern
-RPG-432 schema-runtime backend/src/schemas/draft.ts backend/src/lib/draft-seeds.ts#ABILITY_STATS
-RPG-432 schema-runtime backend/src/schemas/draft.ts backend/src/lib/draft-seeds.ts#DRAFT_SECTIONS
-RPG-432 schema-runtime backend/src/schemas/moderation.ts backend/src/lib/moderation-model.ts#MODERATION_REPORT_REASONS
-RPG-432 schema-runtime backend/src/schemas/moderation.ts backend/src/lib/moderation-model.ts#MODERATION_REPORT_STATUSES
-RPG-432 schema-runtime backend/src/schemas/moderation.ts backend/src/lib/moderation-model.ts#MODERATION_TEXT_MAX
-RPG-432 schema-runtime backend/src/schemas/party.ts backend/src/lib/class-model.ts#GETTING_BETTER_RULES
-RPG-432 service-layer backend/src/services/character-generation.ts type @prisma/client#Prisma
-RPG-432 service-layer backend/src/services/character-improvement-apply.ts @prisma/client#Prisma
-RPG-432 service-layer backend/src/services/character-improvement-preview.ts type @prisma/client#Prisma
-RPG-432 service-layer backend/src/services/character-improvement-service.ts @prisma/client#Prisma
-RPG-432 service-layer backend/src/services/character-service.ts type @prisma/client#Prisma
-RPG-432 service-layer backend/src/services/custom-class-service.ts type backend/src/lib/class-model.ts#ClassVisibility -> type @prisma/client#ClassVisibility
-RPG-432 service-layer backend/src/services/mail-templates.ts type @prisma/client#ModerationReportReason
-RPG-432 service-layer backend/src/services/moderation-notifier.ts type @prisma/client#ModerationReportReason
-RPG-432 service-layer backend/src/services/moderation-service.ts type @prisma/client#ModerationReportReason
-RPG-432 service-layer backend/src/services/moderation-service.ts type @prisma/client#ModerationReportStatus
-RPG-432 service-layer backend/src/services/party-membership.ts type @prisma/client#Prisma
 RPG-432 ui-internals frontend/src/components/atoms/NetworkActivityIndicator.tsx @tanstack/react-query#useIsFetching
 RPG-432 ui-internals frontend/src/components/atoms/NetworkActivityIndicator.tsx @tanstack/react-query#useIsMutating
 RPG-432 ui-internals frontend/src/components/molecules/ItemAutocomplete.tsx frontend/src/hooks/useEquipmentSearch.ts#ItemSearchHit

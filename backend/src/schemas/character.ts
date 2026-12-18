@@ -8,7 +8,7 @@ import {
   type CharacterIntegerField,
   type CharacterTextField,
 } from '../lib/character-limits.js';
-import { ABILITY_STATS } from '../lib/ability-modifiers.js';
+import { ABILITY_STATS } from '../lib/ability-modifier-values.js';
 import { SUPPORTED_LOCALES } from '../config/locales.js';
 
 export const CharacterIdParamsSchema = {

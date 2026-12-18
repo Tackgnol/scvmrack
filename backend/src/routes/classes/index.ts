@@ -24,7 +24,7 @@ import { sendServiceError } from '../../errors.js';
 import { createCustomClassService } from '../../services/custom-class-service.js';
 import { createModerationService } from '../../services/moderation-service.js';
 import { createCreationBanService } from '../../services/creation-ban-service.js';
-import { limitMax, reportLimit } from '../../lib/rate-limits.js';
+import { limitMax, reportLimit } from '../../http/rate-limits.js';
 import {
   CreationBanStatusSchema,
   DisputeBodySchema,

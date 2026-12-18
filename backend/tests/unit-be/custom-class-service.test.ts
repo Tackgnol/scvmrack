@@ -25,9 +25,13 @@ mock.module('../../src/repositories/catalog-repository.js', {
     },
   },
 });
-mock.module('../../src/lib/draft-seeds.js', {
+mock.module('../../src/adapters/seed-source.js', {
   namedExports: {
     randomSectionSeeds: () => ({}),
+  },
+});
+mock.module('../../src/lib/draft-seeds.js', {
+  namedExports: {
     seededRollerFor: () => ({}),
   },
 });

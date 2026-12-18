@@ -1,26 +1,8 @@
-import type { ModerationReportReason, ModerationReportStatus } from '@prisma/client';
-import { enumValues } from './class-model.js';
-
-export type { ModerationReportReason, ModerationReportStatus };
-
-export const MODERATION_REPORT_REASONS = enumValues<ModerationReportReason>()([
-  'copyright',
-  'child_sexual_abuse_material',
-  'threat_to_life_or_safety',
-  'terrorist_content',
-  'other_illegal_content',
-  'abusive_or_hateful',
-  'owner_removal',
-  'other',
-]);
-
-export const MODERATION_REPORT_STATUSES = enumValues<ModerationReportStatus>()([
-  'open',
-  'dismissed',
-  'taken_down',
-  'content_removed',
-  'restored',
-]);
+import {
+  MODERATION_REPORT_STATUSES,
+  type ModerationReportReason,
+  type ModerationReportStatus,
+} from './moderation-enum-values.js';
 
 /** A decided report's status: every status but `open`. */
 export type ReportDecision = Exclude<ModerationReportStatus, 'open'>;
@@ -41,6 +23,3 @@ export const SERIOUS_REPORT_REASONS: readonly ModerationReportReason[] = [
   'threat_to_life_or_safety',
   'terrorist_content',
 ];
-
-/** Longest moderator reason, report explanation or dispute text. */
-export const MODERATION_TEXT_MAX = 4000;

@@ -5,7 +5,7 @@ import { CatalogItemResponseSchema } from '../../schemas/equipment.js';
 import { SUPPORTED_LOCALES } from '../../config/locales.js';
 import { sendServiceError } from '../../errors.js';
 import { createEquipmentService } from '../../services/equipment-service.js';
-import { limitMax } from '../../lib/rate-limits.js';
+import { limitMax } from '../../http/rate-limits.js';
 
 const equipment: FastifyPluginAsync = async (fastify) => {
   const app = fastify.withTypeProvider<JsonSchemaToTsProvider>();

@@ -4,7 +4,7 @@ import { FeedbackBodySchema, FeedbackResponseSchema } from '../../schemas/feedba
 import { ErrorSchema } from '../../schemas/character.js';
 import { sendServiceError } from '../../errors.js';
 import { createFeedbackService } from '../../services/feedback-service.js';
-import { limitMax } from '../../lib/rate-limits.js';
+import { limitMax } from '../../http/rate-limits.js';
 
 const feedback: FastifyPluginAsync = async (fastify) => {
   const app = fastify.withTypeProvider<JsonSchemaToTsProvider>();

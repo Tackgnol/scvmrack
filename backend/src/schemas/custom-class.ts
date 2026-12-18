@@ -1,5 +1,5 @@
 import type { FromSchema } from 'json-schema-to-ts';
-import { MODIFIER_CONTEXTS } from '../lib/ability-modifiers.js';
+import { MODIFIER_CONTEXTS } from '../lib/ability-modifier-values.js';
 import {
   WEAPON_DICE,
   SILVER_DICE,
@@ -19,16 +19,15 @@ import {
   TABLE_DICE,
   WEAPON_AMMO,
   WEAPON_REACHES,
-} from '../lib/class-draft.js';
+} from '../lib/class-draft-values.js';
 import { SUPPORTED_LOCALES } from '../config/locales.js';
-import { ABILITY_STATS } from '../lib/ability-modifiers.js';
-import { CLASS_ITEM_KEY } from '../lib/class-items.js';
+import { ABILITY_STATS } from '../lib/ability-modifier-values.js';
 import {
-  CLASS_STATUSES,
-  CLASS_VISIBILITIES,
-  customClassKeyPattern,
-  GETTING_BETTER_RULES,
-} from '../lib/class-model.js';
+  CLASS_ITEM_KEY,
+  CUSTOM_CLASS_ABILITY_KEY_PATTERN,
+  CUSTOM_CLASS_ORIGIN_KEY_PATTERN,
+} from '../lib/class-draft-values.js';
+import { CLASS_STATUSES, CLASS_VISIBILITIES, GETTING_BETTER_RULES } from '../lib/class-enum-values.js';
 import { IdSchema, NullableIdSchema } from './character.js';
 import { DraftPreviewSchema } from './draft.js';
 
@@ -52,7 +51,7 @@ const OriginSchema = {
   ...LocalizedSchema,
   properties: {
     ...LocalizedSchema.properties,
-    key: { type: 'string', pattern: customClassKeyPattern('origin') },
+    key: { type: 'string', pattern: CUSTOM_CLASS_ORIGIN_KEY_PATTERN },
   },
 } as const;
 
@@ -194,7 +193,7 @@ const AbilitySchema = {
     'table',
   ],
   properties: {
-    key: { type: 'string', pattern: customClassKeyPattern('ability') },
+    key: { type: 'string', pattern: CUSTOM_CLASS_ABILITY_KEY_PATTERN },
     random: { type: 'boolean' },
     name: NameSchema,
     text: LocalizedSchema,

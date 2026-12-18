@@ -1,6 +1,6 @@
 import prisma from '../lib/prisma.js';
 import { CLASSLESS_DEFAULTS } from '../lib/classless-defaults.js';
-import type { AbilityStat } from '../lib/draft-seeds.js';
+import type { AbilityStat } from '../lib/ability-modifier-values.js';
 import type {
   ClassSpec,
   RollInputs,

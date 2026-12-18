@@ -1,7 +1,7 @@
 import fp from 'fastify-plugin';
 import type { FastifyInstance } from 'fastify';
 import { rpgtoolsSharedAuth } from '@tackgnol/rpgtools-shared-auth';
-import { limitMax } from '../lib/rate-limits.js';
+import { limitMax } from '../http/rate-limits.js';
 import { claimDbRepository, sharedAuthDatabase } from '../repositories/shared-auth-persistence.js';
 import { linkAnonymousAccount } from '../services/account-link-service.js';
 

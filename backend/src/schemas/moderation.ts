@@ -4,7 +4,7 @@ import {
   MODERATION_REPORT_REASONS,
   MODERATION_REPORT_STATUSES,
   MODERATION_TEXT_MAX,
-} from '../lib/moderation-model.js';
+} from '../lib/moderation-enum-values.js';
 import { IdSchema } from './character.js';
 
 const ModerationTextSchema = { type: 'string', minLength: 1, maxLength: MODERATION_TEXT_MAX } as const;

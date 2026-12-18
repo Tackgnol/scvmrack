@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { badRequest, sendApiError } from '../errors.js';
-import { limitMax } from '../lib/rate-limits.js';
+import { limitMax } from '../http/rate-limits.js';
 import type { EnvelopeProblem } from '../lib/monitoring-envelope.js';
 import { forwardMonitoringEnvelope, parseProjectIds } from '../services/monitoring-service.js';
 

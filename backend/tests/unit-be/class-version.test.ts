@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { blankClassDraft, type ClassDraft } from '../../src/lib/class-draft.ts';
-import { blankedContent, draftFromVersion, planVersionWrite, type VersionRow } from '../../src/lib/class-version.ts';
+import { blankedContent, draftFromVersion, planVersionWrite, type VersionRow } from '../../src/repositories/class-version-mapper.ts';
 import { CLASSLESS_DEFAULTS } from '../../src/lib/classless-defaults.ts';
 
 const ability = (key: string | undefined, name: string): ClassDraft['abilities'][number] => ({

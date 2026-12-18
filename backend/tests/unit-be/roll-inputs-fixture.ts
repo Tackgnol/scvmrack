@@ -1,4 +1,4 @@
-import { ABILITY_STATS } from '../../src/lib/ability-modifiers.js';
+import { ABILITY_STATS } from '../../src/lib/ability-modifier-values.js';
 import type { ClassSpec, RollTables, StatDice } from '../../src/lib/generate-character.js';
 
 /** Plain 3d6 per stat, plus the given per-stat modifiers. */
