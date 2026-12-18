@@ -47,23 +47,27 @@ async function startUpstream(): Promise<Upstream> {
   };
 }
 
-async function appWithUpstream(upstreamHost: string | undefined): Promise<FastifyInstance> {
-  const previous = process.env.GLITCHTIP_UPSTREAM;
-  if (upstreamHost === undefined) {
-    delete process.env.GLITCHTIP_UPSTREAM;
-  } else {
-    process.env.GLITCHTIP_UPSTREAM = upstreamHost;
-  }
+async function appWithUpstream(
+  upstreamHost: string | undefined,
+  projectIds?: string
+): Promise<FastifyInstance> {
+  const previous = { ...process.env };
+  const set = (name: string, value: string | undefined) => {
+    if (value === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = value;
+    }
+  };
+  set('GLITCHTIP_UPSTREAM', upstreamHost);
+  set('GLITCHTIP_PROJECT_IDS', projectIds);
   const app = Fastify({ logger: false });
   try {
     await app.register(tunnel);
     await app.ready();
   } finally {
-    if (previous === undefined) {
-      delete process.env.GLITCHTIP_UPSTREAM;
-    } else {
-      process.env.GLITCHTIP_UPSTREAM = previous;
-    }
+    set('GLITCHTIP_UPSTREAM', previous.GLITCHTIP_UPSTREAM);
+    set('GLITCHTIP_PROJECT_IDS', previous.GLITCHTIP_PROJECT_IDS);
   }
   return app;
 }
@@ -165,4 +169,38 @@ test('an upstream that refuses the connection surfaces as a 500 and is sent once
 
   assert.equal(response.statusCode, 500);
 
+});
+
+test('the route is not registered while the configured allow list names nothing usable', async (t) => {
+  const upstream = await startUpstream();
+  const app = await appWithUpstream(upstream.url, 'nope,../..');
+  t.after(async () => {
+    await app.close();
+    await upstream.close();
+  });
+
+  const response = await post(app, envelope('https://key@HOST/5', 'glitchtip.test'));
+
+  assert.equal(response.statusCode, 404);
+  assert.deepEqual(upstream.requests, []);
+});
+
+test('a configured allow list replaces the default rather than extending it', async (t) => {
+  const upstream = await startUpstream();
+  const app = await appWithUpstream(upstream.url, '42');
+  t.after(async () => {
+    await app.close();
+    await upstream.close();
+  });
+
+  const accepted = await post(app, envelope('https://key@HOST/42', 'glitchtip.test'));
+  assert.equal(accepted.statusCode, 200);
+  assert.equal(upstream.requests.length, 1);
+  assert.equal(upstream.requests[0].url, '/api/42/envelope/');
+
+  // 5 is a default project, so this proves the configured list is the whole list.
+  const refused = await post(app, envelope('https://key@HOST/5', 'glitchtip.test'));
+  assert.equal(refused.statusCode, 400);
+  assert.equal((refused.json() as { code: string }).code, 'UNKNOWN_SENTRY_PROJECT');
+  assert.equal(upstream.requests.length, 1);
 });

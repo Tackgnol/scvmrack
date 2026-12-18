@@ -167,7 +167,7 @@ Compare method and path pairs in [the generated schema](../../frontend/src/api/s
 
 ## Infrastructure and fixtures
 
-Health probes are public infrastructure. The GlitchTip tunnel registers only with `GLITCHTIP_UPSTREAM`. The [monitoring service](../../backend/src/services/monitoring-service.ts) validates the envelope before the [adapter](../../backend/src/adapters/monitoring-adapter.ts) makes one upstream request. [Swagger](../../backend/src/plugins/swagger.ts) serves `/docs` and the JSON schema outside production. [Fixtures](../../backend/src/plugins/test-routes.ts) require `ENABLE_TEST_ROUTES=1`.
+Health probes are public infrastructure. The GlitchTip tunnel registers only with `GLITCHTIP_UPSTREAM` and at least one allowed project. Set `GLITCHTIP_PROJECT_IDS` to comma-separated numeric IDs. An unset value preserves the existing list. A configured list without usable IDs disables the route. The [monitoring service](../../backend/src/services/monitoring-service.ts) validates the envelope before the [adapter](../../backend/src/adapters/monitoring-adapter.ts) makes one upstream request. [Swagger](../../backend/src/plugins/swagger.ts) serves `/docs` and the JSON schema outside production. [Fixtures](../../backend/src/plugins/test-routes.ts) require `ENABLE_TEST_ROUTES=1`.
 
 | Method and route | Handler calls | Frontend or consumer |
 |---|---|---|
