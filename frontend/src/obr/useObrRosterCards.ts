@@ -27,7 +27,7 @@ import { useObrRoomId } from "./useObrRoomId";
 import { sdkOwlbear } from "./owlbear";
 import OBR from "@owlbear-rodeo/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export type * from "./useObrRosterCards.models";
@@ -41,30 +41,62 @@ export function useObrRosterCards(): ObrRosterState {
   const queryClient = useQueryClient();
   const { t, i18n } = useTranslation();
   const roomId = useObrRoomId();
+  // A new visit to the same room must also reject the first visit's pending work.
+  const visit = useMemo(() => ({ roomId }), [roomId]);
+  const activeVisit = useRef<typeof visit | null>(null);
+  useLayoutEffect(() => {
+    activeVisit.current = visit;
+    return () => {
+      activeVisit.current = null;
+    };
+  }, [visit]);
+
   const participation = useQuery({
     ...roomParticipationOptions(roomId),
     // Reopening the roster in a live iframe must refresh even within the global 5-min staleTime
     // and when cached `canManage: false` keeps the party stream disabled.
     refetchOnMount: "always",
   });
+
   usePartyStream(participation.data?.partyId ?? "", {
-    enabled: participation.data?.canManage,
+    enabled: Boolean(
+      roomId && participation.data?.canManage && participation.data?.partyId,
+    ),
+    ownerKey: roomId,
+    memberIds: participation.data?.memberIds,
     onChanged: () => {
-      void refreshQueries(queryClient, { queryKey: obrKeys.cards() });
+      if (!roomId || activeVisit.current !== visit) {
+        return;
+      }
+      void refreshQueries(queryClient, { queryKey: obrKeys.roomCards(roomId) });
     },
     onRosterChanged: () => {
+      if (!roomId || activeVisit.current !== visit) {
+        return;
+      }
       void queryClient.invalidateQueries({
-        queryKey: obrKeys.participations(),
+        queryKey: participationKey(roomId),
       });
     },
   });
+
   const [removeRosterAction, setRemoveRosterAction] =
     useState<RemoveFromRosterState>(null);
   const [tokenSyncError, setTokenSyncError] = useState<string | null>(null);
   const [tokenSyncPending, setTokenSyncPending] = useState(false);
   const [cleanupMessage, setCleanupMessage] = useState<string | null>(null);
   const operations = useRef(new Map<string, string>());
-  const cleanupInFlight = useRef(false);
+  const cleanupInFlight = useRef<typeof visit | null>(null);
+
+  // Reset room-scoped transient state when the active Owlbear room changes.
+  useEffect(() => {
+    setRemoveRosterAction(null);
+    setTokenSyncError(null);
+    setTokenSyncPending(false);
+    setCleanupMessage(null);
+    operations.current.clear();
+  }, [roomId]);
+
   const client = useMemo(
     () => ({
       ...obrApiClient,
@@ -82,7 +114,7 @@ export function useObrRosterCards(): ObrRosterState {
   const players = participation.data?.players;
   const tokens = participation.data?.tokens;
   useEffect(() => {
-    if (players && tokens) {
+    if (roomId && players && tokens && activeVisit.current === visit) {
       // The SDK cache is a projection of the server snapshot, including SSE updates.
       queryClient.setQueryData(obrKeys.bindings(roomId), {
         roomId,
@@ -90,17 +122,20 @@ export function useObrRosterCards(): ObrRosterState {
         tokens,
       });
     }
-  }, [players, tokens, roomId, queryClient]);
+  }, [players, tokens, roomId, queryClient, visit]);
 
   // The SDK reports "Roster refreshed" unless this throws, so refetch failures must reject.
   const onRefresh = useCallback(async () => {
+    if (!roomId) {
+      return;
+    }
     const throwOnError = { throwOnError: true };
     await queryClient.invalidateQueries(
       { queryKey: participationKey(roomId) },
       throwOnError,
     );
     await queryClient.invalidateQueries(
-      { queryKey: obrKeys.cards() },
+      { queryKey: obrKeys.roomCards(roomId) },
       throwOnError,
     );
   }, [queryClient, roomId]);
@@ -117,13 +152,20 @@ export function useObrRosterCards(): ObrRosterState {
   }) as RoomRosterState;
 
   const retrySceneCleanup = useCallback(async () => {
-    if (cleanupInFlight.current || !roomId) {
+    const targetRoomId = roomId;
+    if (cleanupInFlight.current === visit || activeVisit.current !== visit || !targetRoomId) {
       return;
     }
-    cleanupInFlight.current = true;
-    await fetchRoomParticipation(roomId)
+    cleanupInFlight.current = visit;
+    await fetchRoomParticipation(targetRoomId)
       .then(async (snapshot) => {
-        const complete = await finishSceneCleanup(roomId, snapshot);
+        if (activeVisit.current !== visit) {
+          return;
+        }
+        const complete = await finishSceneCleanup(targetRoomId, snapshot);
+        if (activeVisit.current !== visit) {
+          return;
+        }
         setCleanupMessage(
           t(
             complete
@@ -132,13 +174,15 @@ export function useObrRosterCards(): ObrRosterState {
           ),
         );
         await queryClient.invalidateQueries({
-          queryKey: participationKey(roomId),
+          queryKey: participationKey(targetRoomId),
         });
       })
       .finally(() => {
-        cleanupInFlight.current = false;
+        if (cleanupInFlight.current === visit) {
+          cleanupInFlight.current = null;
+        }
       });
-  }, [queryClient, roomId, t]);
+  }, [queryClient, roomId, t, visit]);
 
   const cleanupIds =
     participation.data?.cleanup.map((item) => item.id).join(",") ?? "";
@@ -160,37 +204,66 @@ export function useObrRosterCards(): ObrRosterState {
   );
 
   async function removeFromRoster(characterId: string) {
+    const targetRoomId = roomId;
+    if (!targetRoomId) {
+      return;
+    }
     setRemoveRosterAction({ characterId, pending: true, error: null });
     const operationId =
       operations.current.get(characterId) ?? crypto.randomUUID();
     operations.current.set(characterId, operationId);
     try {
       const result = await removeRoomCharacter(
-        roomId,
+        targetRoomId,
         characterId,
         operationId,
       );
-      await queryClient.cancelQueries({ queryKey: participationKey(roomId) });
-      queryClient.setQueryData(participationKey(roomId), result);
+      if (activeVisit.current !== visit) {
+        return;
+      }
+      await queryClient.cancelQueries({
+        queryKey: participationKey(targetRoomId),
+      });
+      if (activeVisit.current !== visit) {
+        return;
+      }
+      queryClient.setQueryData(participationKey(targetRoomId), result);
       operations.current.delete(characterId);
       // Scene cleanup broadcasts only when it has tokens to clear; players must hear every removal.
       await broadcastRosterChanged(scvmrackObrExtension, OBR).catch(
         () => undefined,
       );
-      const complete = await finishSceneCleanup(roomId, result);
+      if (activeVisit.current !== visit) {
+        return;
+      }
+      const complete = await finishSceneCleanup(targetRoomId, result);
+      if (activeVisit.current !== visit) {
+        return;
+      }
       setCleanupMessage(
         t(complete ? "obr.roster.removed" : "obr.roster.cleanupPending"),
       );
-      await queryClient.invalidateQueries({ queryKey: obrKeys.all });
       await queryClient.invalidateQueries({
-        queryKey: partyKeys.obrRoom(roomId),
+        queryKey: participationKey(targetRoomId),
       });
+      await queryClient.invalidateQueries({
+        queryKey: obrKeys.roomCards(targetRoomId),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: partyKeys.obrRoom(targetRoomId),
+      });
+      if (activeVisit.current !== visit) {
+        return;
+      }
       setRemoveRosterAction({
         characterId,
         pending: false,
         error: null,
       });
     } catch (error) {
+      if (activeVisit.current !== visit) {
+        return;
+      }
       setRemoveRosterAction({
         characterId,
         pending: false,
@@ -204,11 +277,19 @@ export function useObrRosterCards(): ObrRosterState {
     setTokenSyncError(null);
     try {
       await action();
+      if (activeVisit.current !== visit) {
+        return;
+      }
       await roster.refresh();
     } catch (error) {
+      if (activeVisit.current !== visit) {
+        return;
+      }
       setTokenSyncError(errorMessage(error));
     }
-    setTokenSyncPending(false);
+    if (activeVisit.current === visit) {
+      setTokenSyncPending(false);
+    }
   }
 
   return {
@@ -219,6 +300,9 @@ export function useObrRosterCards(): ObrRosterState {
           throw new Error(
             t("obr.roster.selectTokenFirst", "Select a token on the map first"),
           );
+        }
+        if (activeVisit.current !== visit) {
+          return;
         }
         return bindRoomSelectedTokens({ roomId, ...input });
       }),

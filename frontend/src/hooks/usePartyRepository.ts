@@ -37,11 +37,17 @@ export function usePartyList(enabled = true) {
   });
 }
 
-export function usePartyDetail(partyId: string | null | undefined, enabled = true) {
+export function usePartyDetail(
+  partyId: string | null | undefined,
+  enabled = true,
+  confirmMembership = false,
+) {
   return useQuery({
     queryKey: partyId ? partyKeys.detail(partyId) : ['get', '/api/parties/{id}', 'none'],
     queryFn: () => getParty(partyId as string),
     enabled: enabled && !!partyId,
+    // A cached absence may predate a join. Only the membership gate needs to confirm it.
+    ...(confirmMembership ? { staleTime: 0, refetchOnMount: 'always' as const } : {}),
   });
 }
 
@@ -164,7 +170,7 @@ export function useLeaveParty() {
     onSuccess: (_result, variables) => {
       void queryClient.invalidateQueries({ queryKey: partyKeys.detail(variables.partyId) });
       void queryClient.invalidateQueries({ queryKey: partyKeys.roster() });
-      void queryClient.invalidateQueries({ queryKey: ['party', 'join', 'characters'] });
+      void queryClient.invalidateQueries({ queryKey: partyKeys.joinCharacters() });
     },
   });
 }

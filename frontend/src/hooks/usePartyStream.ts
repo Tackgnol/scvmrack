@@ -10,8 +10,10 @@ import {
   EventStreamContentType,
   fetchEventSource,
 } from "@microsoft/fetch-event-source";
-import { markCharacterStale } from "@/api/characterCache";
-import { partyKeys } from "@/api/party";
+import { authKeys } from "@/api";
+import { markCharacterRemoteUpdate } from "@/api/characterCache";
+import { partyKeys, type PartyDetail } from "@/api/party";
+import type { AuthSession } from "@/auth";
 import { embeddedSessionHeaders } from "@/utils/embed";
 import {
   authHeaders,
@@ -42,6 +44,12 @@ export type PresenceByCharacter = Record<string, boolean>;
 
 type UsePartyStreamOptions = {
   enabled?: boolean;
+  /** Identifies the signed-in/guest account so account switches abort and ignore prior-account events. */
+  accountKey?: string | null;
+  /** A different active sheet or room must retire the previous stream even within one party. */
+  ownerKey?: string;
+  /** Optional known member IDs used alongside cached party detail to refresh member cards on reconnect. */
+  memberIds?: readonly string[];
   onClosed?: () => void;
   onChanged?: () => void;
   /** Called when stream open, membership, link rotation, or close invalidates the party roster. */
@@ -103,17 +111,43 @@ export function usePartyStream(
     () => false,
   );
   const queryClient = useQueryClient();
+  const subscribeSessionAccount = useCallback(
+    (onStoreChange: () => void) => {
+      if (typeof queryClient.getQueryCache !== "function") {
+        return () => {};
+      }
+      return queryClient.getQueryCache().subscribe(onStoreChange);
+    },
+    [queryClient],
+  );
+  const getSessionAccountSnapshot = useCallback(
+    () =>
+      queryClient.getQueryData<AuthSession | null>(authKeys.session())?.user
+        ?.id ?? null,
+    [queryClient],
+  );
+  const sessionAccountKey = useSyncExternalStore(
+    subscribeSessionAccount,
+    getSessionAccountSnapshot,
+    () => null,
+  );
   const {
     enabled = true,
+    accountKey: explicitAccountKey,
+    ownerKey,
+    memberIds,
     onClosed,
     onChanged,
     onRosterChanged,
     onReconnected,
   } = options;
+  const accountKey =
+    explicitAccountKey !== undefined ? explicitAccountKey : sessionAccountKey;
   const onClosedRef = useRef(onClosed);
   const onChangedRef = useRef(onChanged);
   const onRosterChangedRef = useRef(onRosterChanged);
   const onReconnectedRef = useRef(onReconnected);
+  const memberIdsRef = useRef(memberIds);
   const [status, setStatus] = useState<PartyStreamStatus>("idle");
   const [changedFieldsByCharacter, setChangedFieldsByCharacter] =
     useState<ChangedFieldsByCharacter>({});
@@ -125,7 +159,8 @@ export function usePartyStream(
     onChangedRef.current = onChanged;
     onRosterChangedRef.current = onRosterChanged;
     onReconnectedRef.current = onReconnected;
-  }, [onClosed, onChanged, onRosterChanged, onReconnected]);
+    memberIdsRef.current = memberIds;
+  }, [onClosed, onChanged, onRosterChanged, onReconnected, memberIds]);
 
   const clearChangedFields = useCallback((characterId?: string) => {
     setChangedFieldsByCharacter((current) => {
@@ -140,9 +175,12 @@ export function usePartyStream(
   }, []);
 
   useEffect(() => {
+    // Discard any prior party/account highlights and presence immediately on scope switch.
+    setChangedFieldsByCharacter({});
+    setPresenceByCharacter({});
+
     if (!enabled || !partyId || unverifiedSession) {
       setStatus("idle");
-      setPresenceByCharacter({});
       return;
     }
 
@@ -151,8 +189,12 @@ export function usePartyStream(
     // `x-embedded-session` marker — native EventSource cannot send headers, which
     // breaks the cross-site itch.io embed. AbortController replaces source.close().
     const controller = new AbortController();
-    let hasOpened = false;
+    let active = true;
+    let isCurrentlyOpen = false;
+    let hasOpenedBefore = false;
     setStatus("connecting");
+
+    const isStale = () => !active || controller.signal.aborted || getSessionAccountSnapshot() !== sessionAccountKey;
 
     const invalidateRoster = () => {
       onChangedRef.current?.();
@@ -164,7 +206,25 @@ export function usePartyStream(
     };
 
     const invalidateMember = (characterId: string) => {
-      markCharacterStale(queryClient, characterId);
+      markCharacterRemoteUpdate(queryClient, characterId);
+    };
+
+    const refreshReconnectedMembers = () => {
+      const cachedDetail = queryClient.getQueryData<PartyDetail>(
+        partyDetailQueryKey(partyId),
+      );
+      const ids = new Set<string>();
+      for (const member of cachedDetail?.members ?? []) {
+        ids.add(member.characterId);
+      }
+      for (const id of memberIdsRef.current ?? []) {
+        if (id) {
+          ids.add(id);
+        }
+      }
+      for (const id of ids) {
+        invalidateMember(id);
+      }
     };
 
     const handleCharacterUpdated = (data: string) => {
@@ -231,6 +291,8 @@ export function usePartyStream(
       invalidateRoster();
       setStatus("closed");
       onClosedRef.current?.();
+      active = false;
+      isCurrentlyOpen = false;
       controller.abort();
     };
 
@@ -242,14 +304,24 @@ export function usePartyStream(
       // fetch-event-source otherwise drops the connection while hidden.
       openWhenHidden: true,
       async onopen(response) {
+        if (isStale()) {
+          return;
+        }
         const contentType = response.headers.get("content-type");
         if (response.ok && contentType?.startsWith(EventStreamContentType)) {
+          // Ignore duplicate connection notifications while already open.
+          if (isCurrentlyOpen) {
+            return;
+          }
+          isCurrentlyOpen = true;
+          const isReconnect = hasOpenedBefore;
+          hasOpenedBefore = true;
           setStatus("open");
           invalidateRoster();
-          if (hasOpened) {
+          if (isReconnect) {
+            refreshReconnectedMembers();
             onReconnectedRef.current?.();
           }
-          hasOpened = true;
           return;
         }
         throw new FatalStreamError(
@@ -257,6 +329,9 @@ export function usePartyStream(
         );
       },
       onmessage(event) {
+        if (isStale()) {
+          return;
+        }
         switch (event.event) {
           case "character.updated":
             handleCharacterUpdated(event.data);
@@ -280,7 +355,17 @@ export function usePartyStream(
             break;
         }
       },
+      onclose() {
+        // fetch-event-source treats EOF as success. Only party.closed and deliberate aborts are terminal.
+        if (!isStale()) {
+          throw new Error("Party stream ended unexpectedly");
+        }
+      },
       onerror(err) {
+        if (isStale()) {
+          return;
+        }
+        isCurrentlyOpen = false;
         setStatus(err instanceof FatalStreamError ? "closed" : "error");
         if (err instanceof FatalStreamError) {
           throw err; // stop reconnecting
@@ -292,9 +377,11 @@ export function usePartyStream(
     });
 
     return () => {
+      active = false;
+      isCurrentlyOpen = false;
       controller.abort();
     };
-  }, [enabled, partyId, queryClient, tabSession, unverifiedSession]);
+  }, [enabled, partyId, queryClient, tabSession, unverifiedSession, accountKey, ownerKey, getSessionAccountSnapshot, sessionAccountKey]);
 
   return {
     status,
