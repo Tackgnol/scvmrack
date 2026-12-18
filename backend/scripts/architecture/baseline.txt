@@ -110,12 +110,6 @@ RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/CharacterCont
 RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/CharacterContext/CharacterContext.tsx#useCharacter@7dbeb3228b14
 RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/components/molecules/feedback/ErrorFeedbackProvider.tsx#useErrorFeedback
 RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/components/molecules/feedback/ErrorFeedbackProvider.tsx#useErrorFeedback@cfb940e9ba4a
-RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/hooks/useEquipmentSections.ts#isConsumableUseItem
-RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/hooks/useEquipmentSections.ts#isConsumableUseItem@847ad61d0b08
-RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/hooks/useEquipmentSections.ts#isPetItem
-RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/hooks/useEquipmentSections.ts#isPetItem@028add306c9c
-RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/hooks/useEquipmentSections.ts#isScrollItem
-RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/hooks/useEquipmentSections.ts#isScrollItem@4ebf4103ec77
 RPG-432 plugin-io backend/src/plugins/test-routes.ts backend/src/lib/prisma.ts#default
 RPG-432 plugin-io backend/src/plugins/test-routes.ts prisma@25d5c0cd0567
 RPG-432 plugin-io backend/src/plugins/test-routes.ts prisma@2e2c2233491b
@@ -162,16 +156,6 @@ RPG-432 service-layer backend/src/services/moderation-notifier.ts type @prisma/c
 RPG-432 service-layer backend/src/services/moderation-service.ts type @prisma/client#ModerationReportReason
 RPG-432 service-layer backend/src/services/moderation-service.ts type @prisma/client#ModerationReportStatus
 RPG-432 service-layer backend/src/services/party-membership.ts type @prisma/client#Prisma
-RPG-432 ui-internals frontend/src/components/atoms/NetworkActivityIndicator.tsx @tanstack/react-query#useIsFetching
-RPG-432 ui-internals frontend/src/components/atoms/NetworkActivityIndicator.tsx @tanstack/react-query#useIsMutating
-RPG-432 ui-internals frontend/src/components/molecules/ItemAutocomplete.tsx frontend/src/hooks/useEquipmentSearch.ts#ItemSearchHit
-RPG-432 ui-internals frontend/src/components/molecules/feedback/FeedbackDialog.tsx frontend/src/analytics/googleAnalytics.ts#trackEvent
-RPG-432 ui-internals frontend/src/components/molecules/feedback/feedbackCapture.ts fetch@e60d725d44fd
-RPG-432 ui-internals frontend/src/components/molecules/feedback/feedbackCapture.ts frontend/src/api/index.ts#getCsrfToken
-RPG-432 ui-internals frontend/src/components/molecules/feedback/feedbackCapture.ts frontend/src/utils/tabSession.ts#authHeaders
-RPG-432 ui-internals frontend/src/components/molecules/header/LanguageToggle.tsx frontend/src/analytics/googleAnalytics.ts#trackEvent
-RPG-432 ui-internals frontend/src/components/molecules/session/SessionExpiredGate.tsx frontend/src/auth/index.ts#loginUrl
-RPG-432 ui-internals frontend/src/components/molecules/session/SessionExpiredGate.tsx frontend/src/preferences/lastAuthKind.ts#getLastAuthKind
 RPG-432 ui-internals frontend/src/components/obr/ObrAuthedPicker.tsx frontend/src/api/index.ts#$api
 RPG-432 ui-internals frontend/src/components/obr/ObrAuthedPicker.tsx useQuery@510164d7039c
 RPG-432 ui-internals frontend/src/components/obr/ObrCharacterRoute.tsx @tanstack/react-query#useQueryClient
@@ -204,34 +188,6 @@ RPG-432 ui-internals frontend/src/components/obr/enemies/enemyForm.ts frontend/s
 RPG-432 ui-internals frontend/src/components/obr/enemies/enemyForm.ts frontend/src/obr/enemies.ts#createEnemyRowId
 RPG-432 ui-internals frontend/src/components/obr/enemies/enemyForm.ts frontend/src/obr/enemies.ts#createEnemyStatusId
 RPG-432 ui-internals frontend/src/components/obr/enemies/enemyForm.ts frontend/src/obr/enemies.ts#toHealthPercent
-RPG-432 ui-internals frontend/src/components/organisms/CharacterSheet.tsx frontend/src/hooks/useEquipmentSections.ts#isConsumableUseItem
-RPG-432 ui-internals frontend/src/components/organisms/CharacterSheet.tsx frontend/src/hooks/useEquipmentSections.ts#isPetItem
-RPG-432 ui-internals frontend/src/components/organisms/CharacterSheet.tsx frontend/src/hooks/useEquipmentSections.ts#isScrollItem
-RPG-432 ui-internals frontend/src/components/organisms/EquipmentSection.tsx frontend/src/hooks/useEquipmentSearch.ts#ItemSearchHit
-RPG-432 ui-internals frontend/src/components/organisms/GmLockedOverview/GmLockedOverview.tsx frontend/src/auth/index.ts#loginUrl
-RPG-432 ui-internals frontend/src/components/organisms/Header.tsx frontend/src/analytics/googleAnalytics.ts#trackEvent
-RPG-432 ui-internals frontend/src/components/organisms/Header.tsx frontend/src/api/index.ts#$api
-RPG-432 ui-internals frontend/src/components/organisms/Header.tsx frontend/src/auth/index.ts#loginUrl
-RPG-432 ui-internals frontend/src/components/organisms/Header.tsx frontend/src/auth/index.ts#profileUrl
-RPG-432 ui-internals frontend/src/components/organisms/Header.tsx useQuery@bcc271c0d4a9
-RPG-432 ui-internals frontend/src/components/organisms/LegalChangeBanner/LegalChangeBanner.tsx localStorage@bdb4b996b2a0
-RPG-432 ui-internals frontend/src/components/organisms/LegalChangeBanner/LegalChangeBanner.tsx localStorage@ca5b735cee36
-RPG-432 ui-internals frontend/src/components/organisms/PrivacyNoticeDrawer.tsx frontend/src/analytics/googleAnalytics.ts#setAnalyticsEnabled
-RPG-432 ui-internals frontend/src/components/organisms/PrivacyNoticeDrawer.tsx frontend/src/privacy/privacyConsent.ts#notifyPrivacyConsentChanged
-RPG-432 ui-internals frontend/src/components/organisms/PrivacyNoticeDrawer.tsx frontend/src/privacy/privacySettings.ts#getPrivacySettings
-RPG-432 ui-internals frontend/src/components/organisms/PrivacyNoticeDrawer.tsx frontend/src/privacy/privacySettings.ts#isAnalyticsAllowed
-RPG-432 ui-internals frontend/src/components/organisms/PrivacyNoticeDrawer.tsx frontend/src/privacy/privacySettings.ts#savePrivacySettings
-RPG-432 ui-internals frontend/src/components/organisms/TabSessionBanner/TabSessionBanner.tsx frontend/src/utils/tabSession.ts#TAB_SESSION_KEY
-RPG-432 ui-internals frontend/src/components/organisms/TabSessionBanner/TabSessionBanner.tsx frontend/src/utils/tabSession.ts#authHeaders
-RPG-432 ui-internals frontend/src/components/organisms/character-create/ClassGate.tsx @tanstack/react-query#useQuery
-RPG-432 ui-internals frontend/src/components/organisms/character-create/ClassGate.tsx frontend/src/api/creationScope.ts#STANDALONE_CREATION_SCOPE
-RPG-432 ui-internals frontend/src/components/organisms/character-create/ClassGate.tsx frontend/src/api/creationScope.ts#creationScopeId
-RPG-432 ui-internals frontend/src/components/organisms/character-create/ClassGate.tsx frontend/src/api/draft.ts#fetchClasses
-RPG-432 ui-internals frontend/src/components/organisms/character-create/ClassGate.tsx useQuery@8c95d2881a6a
-RPG-432 ui-internals frontend/src/components/organisms/customItem/BoundedTextField.tsx frontend/src/hooks/useCustomItemForm.ts#FIELD_BOUNDS
-RPG-432 ui-internals frontend/src/components/organisms/moderation/ModerationDecisionDialog/ModerationDecisionDialog.tsx frontend/src/api/reports.ts#REPORT_REASONS
-RPG-432 ui-internals frontend/src/components/organisms/report/ReportForm/ReportForm.schemas.ts frontend/src/api/reports.ts#REPORT_REASONS
-RPG-432 ui-internals frontend/src/components/organisms/report/ReportForm/ReportForm.tsx frontend/src/api/reports.ts#REPORT_REASONS
 RPG-432 ui-internals frontend/src/obr-entry.tsx @owlbear-rodeo/sdk#*
 RPG-432 ui-internals frontend/src/pages/CharacterCreatePage.tsx frontend/src/api/creationScope.ts#STANDALONE_CREATION_SCOPE
 RPG-432 ui-internals frontend/src/pages/JoinForgePage.tsx frontend/src/auth/index.ts#ensureAnonymousSession

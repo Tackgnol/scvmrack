@@ -1,5 +1,6 @@
 import { authHeaders } from '@/utils/tabSession';
 import { getCsrfToken } from '@/api';
+import type { paths } from '@/api/schema';
 
 const FEEDBACK_ENDPOINT = '/api/feedback';
 
@@ -8,40 +9,7 @@ function resolveBackendUrl(path: string): string {
   return base ? `${base}${path}` : path;
 }
 
-export type FeedbackErrorInfo = {
-  name?: string;
-  message?: string;
-  stack?: string;
-};
-
-export type FeedbackReport = {
-  kind: 'error' | 'feedback';
-  message: string;
-  source: string;
-  url: string;
-  context: Record<string, unknown>;
-  tags: Record<string, string>;
-  error?: FeedbackErrorInfo;
-};
-
-export function serializeError(error: unknown): FeedbackErrorInfo | undefined {
-  if (error === undefined || error === null) {
-    return undefined;
-  }
-
-  if (error instanceof Error) {
-    return { name: error.name, message: error.message, stack: error.stack };
-  }
-
-  if (typeof error === 'object') {
-    const record = error as Record<string, unknown>;
-    const message =
-      typeof record.message === 'string' ? record.message : JSON.stringify(record);
-    return { message: message.slice(0, 2000) };
-  }
-
-  return { message: String(error).slice(0, 2000) };
-}
+type FeedbackReport = paths['/api/feedback']['post']['requestBody']['content']['application/json'];
 
 /**
  * Sends a feedback / unexpected-error report to the backend, which forwards it to

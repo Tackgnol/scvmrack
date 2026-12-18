@@ -2,7 +2,7 @@ import {
   type CharacterResponse,
   type EquipmentItem,
 } from '@/hooks/models';
-import { isEncumbranceExemptItem } from '@/hooks/useEquipmentSections';
+import { isEncumbranceExemptItem } from '@/utils/equipmentSections';
 import { statToModifier } from '@/utils/stats';
 import {
   buildCombatBreakdown,

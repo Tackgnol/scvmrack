@@ -1,6 +1,6 @@
 import { TextField } from '@mui/material';
 import { type ComponentProps, type ReactNode } from 'react';
-import { FIELD_BOUNDS, type FieldName } from '@/hooks/useCustomItemForm';
+import { FIELD_BOUNDS, type FieldName } from '@/inventory/customItemBounds';
 import { modalInputStyles } from './panelStyles';
 
 function formatRange(field: FieldName): string {

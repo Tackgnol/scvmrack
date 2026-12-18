@@ -22,7 +22,7 @@ import {
     isConsumableUseItem,
     isPetItem,
     isScrollItem,
-} from '@/hooks/useEquipmentSections';
+} from '@/utils/equipmentSections';
 import { useGettingBetterPreview } from '@/hooks/useGettingBetterPreview';
 import { customStyles } from '@/theme/morkBorgTheme';
 import { Box, Button, Typography, useMediaQuery, useTheme } from '@mui/material';

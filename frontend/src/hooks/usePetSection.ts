@@ -1,5 +1,5 @@
 import { useCharacter } from '@/CharacterContext/CharacterContext';
-import { isPetItem } from '@/hooks/useEquipmentSections';
+import { isPetItem } from '@/utils/equipmentSections';
 import { useTrackedUsePips } from '@/hooks/useTrackedUsePips';
 import { type EquipmentUseEntry } from '@components/uses/types';
 

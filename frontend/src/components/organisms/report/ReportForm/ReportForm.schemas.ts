@@ -1,4 +1,4 @@
-import { REPORT_REASONS, type ReportReason } from "@/api/reports";
+import { REPORT_REASONS, type ReportReason } from "@/utils/reportReasons";
 import { z } from "zod";
 import { parseClassReference } from "./ReportForm.utils";
 

@@ -2,9 +2,7 @@ import { Typography } from '@mui/material';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import MorkBorgModal, { ModalButton } from '@components/molecules/modal/MorkBorgModal';
-import { loginUrl } from '@/auth';
-import { useSessionExpiredFlag } from '@/hooks/useSessionExpiredFlag';
-import { getLastAuthKind } from '@/preferences/lastAuthKind';
+import { useSessionRecovery } from '@/hooks/useSessionRecovery';
 import { buildSessionReturnPath, CHARACTER_ID_QUERY_PARAM, clearCurrentSearchParam, navigateToLoggedOut } from '@/router/navigation';
 
 /**
@@ -23,9 +21,7 @@ import { buildSessionReturnPath, CHARACTER_ID_QUERY_PARAM, clearCurrentSearchPar
  */
 export function SessionExpiredGate() {
     const { t } = useTranslation();
-    const { isSessionExpired, clearSessionExpiredFlag } = useSessionExpiredFlag();
-    const lastAuthKind = getLastAuthKind();
-    const wasAccount = lastAuthKind === 'account';
+    const { isSessionExpired, clearSessionExpiredFlag, lastAuthKind, wasAccount, signInHref } = useSessionRecovery(buildSessionReturnPath);
 
     useEffect(() => {
         if (!isSessionExpired || wasAccount) {
@@ -66,7 +62,7 @@ export function SessionExpiredGate() {
                     <ModalButton
                         variant="primary"
                         onClick={() => {
-                            window.location.href = loginUrl(buildSessionReturnPath());
+                            window.location.href = signInHref();
                         }}
                     >
                         {t('errors.signInAgain', 'Sign in')}

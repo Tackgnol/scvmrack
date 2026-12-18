@@ -1,6 +1,4 @@
-import { loginUrl, profileUrl } from '@/auth';
-import { trackEvent } from '@/analytics/googleAnalytics';
-import { useAuth } from '@/hooks/useAuth';
+import { useHeaderAccount } from '@/hooks/useHeaderAccount';
 import { useCharacter } from '@/CharacterContext/CharacterContext';
 import { useErrorFeedback } from '@/components/molecules/feedback/ErrorFeedbackProvider';
 import { useSavingIndicator } from '@/hooks/useSavingIndicator';
@@ -26,7 +24,6 @@ import { useRouterState } from '@tanstack/react-router';
 import { customStyles } from '@theme/morkBorgTheme';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { $api } from '@/api';
 import './Header.styles.css';
 
 export default function Header() {
@@ -35,9 +32,8 @@ export default function Header() {
     select: (state) => state.location.pathname,
   });
   const isJoinRoute = pathname.startsWith('/join/');
-  const { isAuthenticated, signOut } = useAuth({
-    fetchSession: !isJoinRoute,
-  });
+  const { isAuthenticated, authButtonHref, handleAuthButtonClick, handleLogout, scvmCount } =
+    useHeaderAccount(isJoinRoute);
   const {
     isSaving,
     saveFailed,
@@ -48,12 +44,6 @@ export default function Header() {
     validationIssues = [],
   } = useCharacter();
   const { showBugReport } = useErrorFeedback();
-  const { data: countData } = $api.useQuery(
-    'get',
-    '/api/characters/count',
-    {},
-    { enabled: !isJoinRoute }
-  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const showSaving = useSavingIndicator(isSaving);
 
@@ -88,18 +78,6 @@ export default function Header() {
       characterId: activeCharacterId,
     });
   };
-
-  const handleLogout = () => {
-    void signOut.mutateAsync();
-  };
-
-  const handleAuthButtonClick = () => {
-    if (!isAuthenticated) {
-      trackEvent('sign_in', { method: 'logto' });
-    }
-  };
-
-  const authButtonHref = isAuthenticated ? profileUrl() : loginUrl();
 
   return (
     <>
@@ -154,7 +132,7 @@ export default function Header() {
               validationSummary={validationSummary}
               validationLabel={validationLabel}
               homeUrl={homeUrl}
-              scvmCount={countData?.total}
+              scvmCount={scvmCount}
               onPrint={handlePrint}
               onReportBug={() => handleReportBug('header_bug_report')}
               onAuthButtonClick={handleAuthButtonClick}
