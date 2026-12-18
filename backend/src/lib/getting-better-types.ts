@@ -69,7 +69,7 @@ export type SpecialtyRoll = SpecialtySlot & {
   roll: RollValue;
 };
 
-import type { GettingBetterRule } from './class-model.js';
+import type { GettingBetterRule } from './class-enum-values.js';
 
 export type { GettingBetterRule };
 

@@ -36,7 +36,8 @@ import {
   type ServiceResult,
 } from './result.js';
 import { gmUserId, sessionUserId, type AppSession } from './session.js';
-import { isReportable, mayRead, type ClassVisibility } from '../lib/class-model.js';
+import type { ClassVisibility } from '../lib/class-enum-values.js';
+import { isReportable, mayRead } from '../lib/class-model.js';
 
 const NAME_CONSTRAINT = 'classes_name_per_owner';
 const NEW_DRAFT_LIMIT = 3;

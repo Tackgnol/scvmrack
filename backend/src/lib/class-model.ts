@@ -1,20 +1,7 @@
 import { apiError } from '../errors.js';
-import type { Class, ClassSource, ClassStatus, ClassVisibility, GettingBetterRule, Prisma } from '@prisma/client';
+import type { Class, ClassSource, Prisma } from '@prisma/client';
 
-export type { ClassSource, ClassStatus, ClassVisibility, GettingBetterRule };
-
-/**
- * Lists every value of a database enum as a tuple JSON schemas can use.
- * Compiles only when the tuple names exactly the enum's values, so the API cannot drift from the schema.
- */
-export const enumValues =
-  <T extends string>() =>
-  <const A extends readonly T[]>(values: A & ([T] extends [A[number]] ? unknown : never)): A =>
-    values;
-
-export const CLASS_STATUSES = enumValues<ClassStatus>()(['draft', 'active', 'archived']);
-export const CLASS_VISIBILITIES = enumValues<ClassVisibility>()(['private', 'public']);
-export const GETTING_BETTER_RULES = enumValues<GettingBetterRule>()(['book', 'book_plus_ability', 'specialist']);
+export type { ClassSource };
 
 /** Prefix of every translation key a Custom Class owns (`cc.<classId>.…`); Book keys never use it. */
 const CUSTOM_CLASS_KEY_PREFIX = 'cc.';

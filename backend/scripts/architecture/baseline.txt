@@ -42,12 +42,8 @@ RPG-427 ui-internals frontend/src/pages/PartyPage.tsx @tanstack/react-query#useQ
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx frontend/src/api/characterCache.ts#markCharacterStale
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx useQueryClient@13ce40502515
 RPG-432 domain-io backend/src/lib/class-attribution.ts type backend/src/lib/class-model.ts#ClassSource -> type @prisma/client#ClassSource
-RPG-432 domain-io backend/src/lib/class-draft.ts type backend/src/lib/class-model.ts#GettingBetterRule -> type @prisma/client#GettingBetterRule
 RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#Class
 RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#ClassSource
-RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#ClassStatus
-RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#ClassVisibility
-RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#GettingBetterRule
 RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#Prisma
 RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#Ability
 RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#AbilityTableRow
@@ -56,10 +52,6 @@ RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#ClassAbil
 RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#Prisma
 RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#Translation
 RPG-432 domain-io backend/src/lib/draft-seeds.ts node:crypto#randomBytes
-RPG-432 domain-io backend/src/lib/getting-better-class-ability.ts type backend/src/lib/getting-better-types.ts#GettingBetterRule -> type @prisma/client#GettingBetterRule
-RPG-432 domain-io backend/src/lib/getting-better-types.ts type backend/src/lib/class-model.ts#GettingBetterRule -> type @prisma/client#GettingBetterRule
-RPG-432 domain-io backend/src/lib/moderation-model.ts type @prisma/client#ModerationReportReason
-RPG-432 domain-io backend/src/lib/moderation-model.ts type @prisma/client#ModerationReportStatus
 RPG-432 feature-routing frontend/src/hooks/useAuth.ts frontend/src/router/history.ts#appHistory
 RPG-432 feature-routing frontend/src/hooks/useAuth.ts frontend/src/router/navigation.ts#navigateToLoggedOut
 RPG-432 feature-routing frontend/src/hooks/useCharacterId.ts frontend/src/router/history.ts#appHistory
@@ -120,24 +112,12 @@ RPG-432 plugin-io backend/src/plugins/test-routes.ts backend/src/lib/prisma.ts#d
 RPG-432 plugin-io backend/src/plugins/test-routes.ts prisma@25d5c0cd0567
 RPG-432 plugin-io backend/src/plugins/test-routes.ts prisma@2e2c2233491b
 RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-items.ts#CLASS_ITEM_KEY
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-model.ts#CLASS_STATUSES
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-model.ts#CLASS_VISIBILITIES
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-model.ts#GETTING_BETTER_RULES
 RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-model.ts#customClassKeyPattern
-RPG-432 schema-runtime backend/src/schemas/moderation.ts backend/src/lib/moderation-model.ts#MODERATION_REPORT_REASONS
-RPG-432 schema-runtime backend/src/schemas/moderation.ts backend/src/lib/moderation-model.ts#MODERATION_REPORT_STATUSES
-RPG-432 schema-runtime backend/src/schemas/moderation.ts backend/src/lib/moderation-model.ts#MODERATION_TEXT_MAX
-RPG-432 schema-runtime backend/src/schemas/party.ts backend/src/lib/class-model.ts#GETTING_BETTER_RULES
 RPG-432 service-layer backend/src/services/character-generation.ts type @prisma/client#Prisma
 RPG-432 service-layer backend/src/services/character-improvement-apply.ts @prisma/client#Prisma
 RPG-432 service-layer backend/src/services/character-improvement-preview.ts type @prisma/client#Prisma
 RPG-432 service-layer backend/src/services/character-improvement-service.ts @prisma/client#Prisma
 RPG-432 service-layer backend/src/services/character-service.ts type @prisma/client#Prisma
-RPG-432 service-layer backend/src/services/custom-class-service.ts type backend/src/lib/class-model.ts#ClassVisibility -> type @prisma/client#ClassVisibility
-RPG-432 service-layer backend/src/services/mail-templates.ts type @prisma/client#ModerationReportReason
-RPG-432 service-layer backend/src/services/moderation-notifier.ts type @prisma/client#ModerationReportReason
-RPG-432 service-layer backend/src/services/moderation-service.ts type @prisma/client#ModerationReportReason
-RPG-432 service-layer backend/src/services/moderation-service.ts type @prisma/client#ModerationReportStatus
 RPG-432 service-layer backend/src/services/party-membership.ts type @prisma/client#Prisma
 RPG-432 ui-internals frontend/src/components/atoms/NetworkActivityIndicator.tsx @tanstack/react-query#useIsFetching
 RPG-432 ui-internals frontend/src/components/atoms/NetworkActivityIndicator.tsx @tanstack/react-query#useIsMutating

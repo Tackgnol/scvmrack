@@ -9,7 +9,8 @@ import {
 } from './class-version-repository.js';
 import type { ClassDraft } from '../lib/class-draft.js';
 import { versionColumns } from '../lib/class-version.js';
-import type { ClassStatus, ClassVersionRef, ClassVisibility } from '../lib/class-model.js';
+import type { ClassStatus, ClassVisibility } from '../lib/class-enum-values.js';
+import type { ClassVersionRef } from '../lib/class-model.js';
 
 type Tx = Prisma.TransactionClient;
 
