@@ -4,7 +4,8 @@ import SaveIcon from "@mui/icons-material/Save";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { createEnemyStatusId, type ObrEnemy } from "@/obr/enemies";
+import { createEnemyStatusId } from "@tackgnol/rpgtools-owlbear";
+import type {ObrEnemy} from "@/obr/enemies";
 import { EnemyPairRowsSection } from "./EnemyPairRowsSection";
 import {
   createEmptyAttack,

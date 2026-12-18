@@ -4,8 +4,8 @@ import {
   createEnemyStatusId,
   DEFAULT_ENEMY_STATUS_BANDS,
   toHealthPercent,
-  type ObrEnemy,
-} from "@/obr/enemies";
+} from "@tackgnol/rpgtools-owlbear";
+import type {ObrEnemy} from "@/obr/enemies";
 
 const enemyStatusFormSchema = z.object({
   id: z.string().trim().min(1),

@@ -1,4 +1,3 @@
-import { bindEnemyToSelection } from "@/obr/enemies";
 import { useObrEnemies } from "@/obr/useObrEnemies";
 import { ObrEnemyGmGate } from "./enemies/ObrEnemyGmGate";
 import { ObrEnemyManager } from "./enemies/ObrEnemyManager";
@@ -20,5 +19,5 @@ function ObrEnemyManagerConnected({ roomId }: { roomId: string }) {
 
 function ObrEnemyManagerLoader({ roomId }: { roomId: string }) {
   const state = useObrEnemies({ mode: "gm", roomId });
-  return <ObrEnemyManager {...state} bindEnemy={bindEnemyToSelection} />;
+  return <ObrEnemyManager {...state} />;
 }
