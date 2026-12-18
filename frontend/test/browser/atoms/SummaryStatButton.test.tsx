@@ -1,7 +1,7 @@
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { describe, it, expect, vi } from 'vitest';
-import SummaryStatButton from '@/components/molecules/SummaryStatButton';
+import SummaryStatButton from '@/components/atoms/SummaryStatButton/SummaryStatButton';
 import BrowserTestProvider from '../BrowserTestProvider';
 import { Typography } from '@mui/material';
 
@@ -9,8 +9,6 @@ describe('SummaryStatButton Browser', () => {
   const defaultProps = {
     label: 'STRENGTH',
     isActive: false,
-    onHoverOpen: vi.fn(),
-    onHoverClose: vi.fn(),
     onPinToggle: vi.fn(),
   };
 

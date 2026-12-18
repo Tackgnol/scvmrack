@@ -1,5 +1,5 @@
 import { Box, Typography } from '@mui/material';
-import { type ReactNode } from 'react';
+import type { SummaryStatButtonProps } from './SummaryStatButton.models';
 import { customStyles, morkBorgColors } from '@/theme/morkBorgTheme';
 import { keyframes } from '@mui/system';
 
@@ -11,15 +11,6 @@ const inkWash = keyframes`
     opacity: 0.75;
   }
 `;
-
-interface SummaryStatButtonProps {
-  label: string;
-  children: ReactNode;
-  isActive: boolean;
-  reacting?: boolean;
-  prefersReducedMotion?: boolean;
-  onPinToggle: (element: HTMLElement) => void;
-}
 
 export default function SummaryStatButton({
   label,
