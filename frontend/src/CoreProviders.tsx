@@ -1,3 +1,5 @@
+import { CharacterNavigationGuard } from "@/router/CharacterNavigationGuard";
+import { SessionRouteProvider } from "@/router/SessionRouteProvider";
 import { CharacterProvider } from "@/CharacterContext/CharacterContext";
 import { ErrorFeedbackProvider } from "@/components/molecules/feedback/ErrorFeedbackProvider";
 import { SnackbarProvider } from "@/SnackbarContext/SnackbarProvider";
@@ -67,12 +69,14 @@ export function CoreProviders({ children }: { children: React.ReactNode }) {
         <SnackbarProvider>
           <ErrorFeedbackProvider>
             <QueryClientProvider client={queryClient}>
-              <CharacterProvider>
-                {/* Load motion features once, lazily, so components use the
+              <SessionRouteProvider>
+                <CharacterProvider Guard={CharacterNavigationGuard}>
+                  {/* Load motion features once, lazily, so components use the
                                     lightweight `m` primitives. domMax includes layout
                                     projection (the modifier grids animate layout). */}
-                <LazyMotion features={domMax}>{children}</LazyMotion>
-              </CharacterProvider>
+                  <LazyMotion features={domMax}>{children}</LazyMotion>
+                </CharacterProvider>
+              </SessionRouteProvider>
             </QueryClientProvider>
           </ErrorFeedbackProvider>
         </SnackbarProvider>

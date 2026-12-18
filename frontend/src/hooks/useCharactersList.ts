@@ -5,8 +5,7 @@ import { type CharacterListItem } from '@/hooks/models.ts';
 import { getApiLocale } from '@/hooks/utils.ts';
 import { useAuth } from '@/hooks/useAuth';
 import { useErrorFeedback } from '@/components/molecules/feedback/ErrorFeedbackProvider';
-import { appHistory } from '@/router/history';
-import { buildHomeCallbackUrl } from '@/router/navigation';
+import { useSessionNavigation } from '@/hooks/useSessionNavigation';
 import {
   getUserFacingApiErrorMessage,
   isUnexpectedApiError,
@@ -19,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 // delete (with modal state, cache eviction, active-character reset, and error surfacing).
 // The page stays presentational; this is independently testable.
 export function useCharactersList() {
+  const { onListCreated, characterUrl } = useSessionNavigation();
   const { t, i18n } = useTranslation();
   const { isAuthenticated, isGuest } = useAuth();
   const { showUnexpectedError } = useErrorFeedback();
@@ -65,7 +65,7 @@ export function useCharactersList() {
     setIsCreating(true);
     generateNew(undefined, {
       onSuccess: (newCharacterId) => {
-        void appHistory.push(buildHomeCallbackUrl(newCharacterId));
+        onListCreated(newCharacterId);
       },
       onError: (error) => {
         setIsCreating(false);
@@ -152,7 +152,7 @@ export function useCharactersList() {
     isGuest,
     characters,
     activeId: characterId,
-    backUrl: buildHomeCallbackUrl(characterId || lastCharacterId),
+    backUrl: characterUrl(characterId || lastCharacterId),
     isLoading: charactersQuery.isLoading,
     loadError: charactersQuery.error,
     deleteError,

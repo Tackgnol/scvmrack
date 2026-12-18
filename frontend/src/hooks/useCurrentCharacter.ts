@@ -3,15 +3,9 @@ import { useCharacterActions } from '@/hooks/useCharacterActions.ts';
 import { useAutoCreateCharacter } from '@/hooks/useAutoCreateCharacter.ts';
 import { useCharacterEditor } from '@/hooks/useCharacterEditor.ts';
 import { useCharacterId } from '@/hooks/useCharacterId.ts';
-import { useCharacterNavigationGuard } from '@/hooks/useCharacterNavigationGuard.ts';
+import { useSessionNavigation } from '@/hooks/useSessionNavigation';
 import { useCharacterRepository } from '@/hooks/useCharacterRepository.ts';
 import { useCharacterValidationIssues } from '@/hooks/useCharacterValidationIssues.ts';
-import { appHistory } from '@/router/history';
-import {
-  hasCurrentSearchParam,
-  LOGGED_OUT_QUERY_PARAM,
-  SESSION_EXPIRED_QUERY_PARAM,
-} from '@/router/navigation';
 import { getApiLocale } from '@/hooks/utils.ts';
 import { dropCharacter, seedCreatedCharacter } from '@/api/characterCache';
 import type { CharacterResponse } from '@/hooks/models';
@@ -23,21 +17,8 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
-const subscribeToHistory = (onStoreChange: () => void): (() => void) => {
-  return appHistory.subscribe(() => onStoreChange());
-};
-
-const getLoggedOutSnapshot = (): boolean =>
-  hasCurrentSearchParam(LOGGED_OUT_QUERY_PARAM);
-
-const getSessionExpiredSnapshot = (): boolean =>
-  hasCurrentSearchParam(SESSION_EXPIRED_QUERY_PARAM);
-
-const getPathnameSnapshot = (): string => appHistory.location.pathname;
-
 // "Just created" intent in a module-level store, read via useSyncExternalStore
-// (the same pattern this hook already uses for history). Living outside React,
-// it survives the provider/tree recreation that can happen during the
+// so it survives the provider/tree recreation that can happen during the
 // create->sheet route transition — and it needs no context, so the context's
 // unit tests render without extra providers.
 let justCreatedStore: string | null = null;
@@ -86,21 +67,7 @@ export function useCurrentCharacter() {
     showError(getUserFacingApiErrorMessage(error, t, fallbackMessage));
   };
 
-  const isJustLoggedOut = useSyncExternalStore(
-    subscribeToHistory,
-    getLoggedOutSnapshot,
-    () => false
-  );
-  const isSessionExpired = useSyncExternalStore(
-    subscribeToHistory,
-    getSessionExpiredSnapshot,
-    () => false
-  );
-  const pathname = useSyncExternalStore(
-    subscribeToHistory,
-    getPathnameSnapshot,
-    () => '/'
-  );
+  const { isJustLoggedOut, isSessionExpired, pathname, onCreated } = useSessionNavigation();
 
   const {
     isAuthenticated, isGuest, isLoading: authLoading, error: authError,
@@ -123,11 +90,6 @@ export function useCurrentCharacter() {
     { readOnly: isReadOnly }
   );
 
-  useCharacterNavigationGuard({
-    enabled: Boolean(characterId) && !isReadOnly,
-    hasPendingEdits,
-    flushBeforeLeaving,
-  });
   const visibleCharacter = missingCharacterError
     ? undefined
     : editor.getVisibleCharacter?.(repo.character) ?? repo.character;
@@ -193,15 +155,12 @@ export function useCurrentCharacter() {
       }
       // Enter through the same door as generateNew: seed the detail cache and
       // refresh the list (mirroring repo.createCharacter.onSuccess), record the
-      // create intent, then navigate. push+flush (not setCharacterId) avoids the
-      // mid-confirm in-provider state update that can trip the route error
-      // boundary during the create->sheet transition.
+      // create intent, then ask the router to open the sheet.
       seedCreatedCharacter(queryClient, character.id, locale, character);
       setJustCreated(character.id);
-      void appHistory.push(`/character/${character.id}`);
-      appHistory.flush();
+      onCreated(character.id);
     },
-    [queryClient, locale]
+    [queryClient, locale, onCreated]
   );
 
   const acknowledgeCreated = useCallback(() => setJustCreated(null), []);
@@ -236,6 +195,11 @@ export function useCurrentCharacter() {
   ]);
 
   return {
+    navigationGuard: {
+      enabled: Boolean(characterId) && !isReadOnly,
+      hasPendingEdits,
+      flushBeforeLeaving,
+    },
     characterId,
     lastCharacterId,
     character: visibleCharacter,

@@ -1,3 +1,4 @@
+import LanguageDetector from 'i18next-browser-languagedetector';
 import { createBrowserHistory, type RouterHistory } from '@tanstack/history';
 
 // Accept an optional /{lang}/ URL prefix (e.g. /pl/characters). Before the router
@@ -10,7 +11,7 @@ if (typeof window !== 'undefined') {
   const match = window.location.pathname.match(/^\/(en|pl)(?=\/|$)/);
   if (match) {
     try {
-      window.localStorage.setItem('i18nextLng', match[1]);
+      new LanguageDetector().cacheUserLanguage(match[1], ['localStorage']);
     } catch {
       // No storage (private mode): the detector just falls back to its defaults.
     }

@@ -1,12 +1,17 @@
 import {useCurrentCharacter} from "@/hooks/useCurrentCharacter.ts";
-import { createContext, use, type ReactNode } from 'react';
+import { createContext, use, type ComponentType, type ReactNode } from 'react';
 
-export const CharacterContext = createContext<ReturnType<typeof useCurrentCharacter> | null>(null);
+type CurrentCharacter = ReturnType<typeof useCurrentCharacter>;
+export const CharacterContext = createContext<Omit<CurrentCharacter, 'navigationGuard'> | null>(null);
 
-export function CharacterProvider({ children }: { children: ReactNode }) {
-    const character = useCurrentCharacter();
+export function CharacterProvider({ children, Guard }: {
+    children: ReactNode;
+    Guard: ComponentType<CurrentCharacter['navigationGuard']>;
+}) {
+    const { navigationGuard, ...character } = useCurrentCharacter();
     return (
         <CharacterContext.Provider value={character}>
+            <Guard {...navigationGuard} />
             {children}
         </CharacterContext.Provider>
     );

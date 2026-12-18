@@ -2,7 +2,7 @@ import { createRouter, createRootRoute, createRoute, lazyRouteComponent, redirec
 import { appHistory } from '@/router/history';
 import { RootLayout } from '@/router/layout';
 import { CharacterCreatePage } from '@/pages/CharacterCreatePage';
-import { OBR_AUTH_DONE_PATH } from '@tackgnol/rpgtools-shared-auth/client';
+import type { OBR_AUTH_DONE_PATH } from '@tackgnol/rpgtools-shared-auth/client';
 import { getViewTransitionTypes } from '@/router/routeClassification';
 
 const NotFoundComponent = lazyRouteComponent(() =>
@@ -197,7 +197,7 @@ const obrOpenRoute = createRoute({
 // Popup callback for Owlbear Rodeo sign-in. Hands the token back, then closes.
 const obrAuthDoneRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: OBR_AUTH_DONE_PATH,
+    path: '/obr-auth-done' satisfies typeof OBR_AUTH_DONE_PATH,
     component: lazyRouteComponent(() => import('@/pages/ObrAuthDonePage').then(m => ({ default: m.ObrAuthDonePage }))),
 });
 

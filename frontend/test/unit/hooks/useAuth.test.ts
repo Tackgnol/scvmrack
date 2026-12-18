@@ -1,3 +1,4 @@
+import { SessionRouteProvider } from '@/router/SessionRouteProvider';
 import { renderHook } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { useAuth } from "@/hooks/useAuth.ts";
@@ -34,6 +35,7 @@ vi.mock("@/api", () => ({
 vi.mock("@/router/navigation", () => ({
   hasCurrentSearchParam: vi.fn().mockReturnValue(false),
   navigateToLoggedOut: vi.fn(),
+  LOGGED_OUT_QUERY_PARAM: "logged-out",
   SESSION_EXPIRED_QUERY_PARAM: "expired",
   OBR_EXCHANGE_TOKEN_QUERY_PARAM: "obrExchangeToken",
 }));
@@ -87,7 +89,7 @@ test("useAuth returns real user and session data", () => {
     setQueryData: vi.fn(),
   });
 
-  const { result } = renderHook(() => useAuth());
+  const { result } = renderHook(() => useAuth(), { wrapper: SessionRouteProvider });
 
   expect(result.current.user?.id).toBe("1");
   expect(result.current.isAuthenticated).toBe(true);
@@ -115,7 +117,7 @@ test("useAuth treats expired session flag as logged out and skips anonymous boot
 
   (hasCurrentSearchParam as any).mockReturnValue(true);
 
-  const { result } = renderHook(() => useAuth());
+  const { result } = renderHook(() => useAuth(), { wrapper: SessionRouteProvider });
 
   expect(result.current.user).toBeNull();
   expect(result.current.session).toBeNull();
@@ -145,7 +147,7 @@ test("useAuth bootstraps anonymous sessions when no session exists", async () =>
     return { isLoading: false, data: null };
   });
 
-  renderHook(() => useAuth({ bootstrapAnonymous: true }));
+  renderHook(() => useAuth({ bootstrapAnonymous: true }), { wrapper: SessionRouteProvider });
 
   await capturedQueryFn?.();
 
@@ -175,7 +177,7 @@ test("useAuth surfaces a failed anonymous bootstrap and does not cache a session
     return { isLoading: false, data: null };
   });
 
-  renderHook(() => useAuth({ bootstrapAnonymous: true }));
+  renderHook(() => useAuth({ bootstrapAnonymous: true }), { wrapper: SessionRouteProvider });
 
   await expect(capturedQueryFn?.()).rejects.toThrow(
     "Anonymous session did not start",
@@ -203,7 +205,7 @@ test("useAuth reports loading while an anonymous bootstrap is pending but not ye
     return { isLoading: false, data: null };
   });
 
-  const { result } = renderHook(() => useAuth({ bootstrapAnonymous: true }));
+  const { result } = renderHook(() => useAuth({ bootstrapAnonymous: true }), { wrapper: SessionRouteProvider });
 
   expect(result.current.isLoading).toBe(true);
 });
@@ -224,7 +226,7 @@ test("useAuth can skip anonymous bootstrap when no session exists", () => {
     return { isLoading: false, data: null };
   });
 
-  renderHook(() => useAuth({ bootstrapAnonymous: false }));
+  renderHook(() => useAuth({ bootstrapAnonymous: false }), { wrapper: SessionRouteProvider });
 
   expect(bootstrapAnonymousSession).not.toHaveBeenCalled();
 });
@@ -243,7 +245,7 @@ test("public consumers remain sessionless instead of starting a guest session", 
     } as never;
   });
 
-  const { result } = renderHook(() => useAuth());
+  const { result } = renderHook(() => useAuth(), { wrapper: SessionRouteProvider });
 
   expect(result.current.isGuest).toBe(false);
   expect(result.current.isSessionless).toBe(true);
@@ -265,7 +267,7 @@ test("a failed session read never triggers anonymous sign-in", () => {
     expect(options.enabled).toBe(false);
     return { isFetching: false } as never;
   });
-  const { result } = renderHook(() => useAuth({ bootstrapAnonymous: true }));
+  const { result } = renderHook(() => useAuth({ bootstrapAnonymous: true }), { wrapper: SessionRouteProvider });
   expect(result.current.error).toBe(failure);
   expect(result.current.isGuest).toBe(false);
   expect(result.current.isSessionless).toBe(false);
@@ -296,7 +298,7 @@ test("an observed guest stays recoverable in memory when storage writes fail", a
       : ({ isFetching: false } as never);
   });
   try {
-    const { result } = renderHook(() => useAuth());
+    const { result } = renderHook(() => useAuth(), { wrapper: SessionRouteProvider });
     expect(getLastAuthKind()).toBe("anonymous");
     await result.current.signOut.mutateAsync();
     mutationConfigs[0].onSuccess?.();
@@ -323,7 +325,7 @@ test("recovery sees auth-kind changes from another tab when storage works", () =
       : ({ isFetching: false } as never);
   });
   try {
-    renderHook(() => useAuth());
+    renderHook(() => useAuth(), { wrapper: SessionRouteProvider });
     expect(getLastAuthKind()).toBe("anonymous");
     localStorage.setItem("scvmrack-last-auth-kind-v1", "account");
     expect(getLastAuthKind()).toBe("account");
@@ -351,7 +353,7 @@ test("useAuth skips anonymous bootstrap on invite routes by default", () => {
     return { isLoading: false, data: null };
   });
 
-  renderHook(() => useAuth());
+  renderHook(() => useAuth(), { wrapper: SessionRouteProvider });
 
   expect(bootstrapAnonymousSession).not.toHaveBeenCalled();
 });
@@ -375,7 +377,7 @@ test("useAuth ignores a legacy URL token when deciding anonymous bootstrap", () 
     return { isLoading: false, data: null };
   });
 
-  renderHook(() => useAuth({ bootstrapAnonymous: true }));
+  renderHook(() => useAuth({ bootstrapAnonymous: true }), { wrapper: SessionRouteProvider });
 
   expect(bootstrapAnonymousSession).not.toHaveBeenCalled();
 });
@@ -397,7 +399,7 @@ test("useAuth can skip session fetch entirely", () => {
     return { isLoading: false, data: null };
   });
 
-  renderHook(() => useAuth({ fetchSession: false }));
+  renderHook(() => useAuth({ fetchSession: false }), { wrapper: SessionRouteProvider });
 
   expect(fetchSession).not.toHaveBeenCalled();
   expect(bootstrapAnonymousSession).not.toHaveBeenCalled();
@@ -412,7 +414,7 @@ test("useAuth handles signOut", async () => {
   const queryClient = { invalidateQueries: vi.fn(), setQueryData: vi.fn() };
   (useQueryClient as any).mockReturnValue(queryClient);
 
-  const { result } = renderHook(() => useAuth());
+  const { result } = renderHook(() => useAuth(), { wrapper: SessionRouteProvider });
 
   await result.current.signOut.mutateAsync();
   expect(signOut).toHaveBeenCalled();
@@ -436,5 +438,5 @@ test("useAuth wires fetchSession as the session query function", () => {
     setQueryData: vi.fn(),
   });
 
-  renderHook(() => useAuth());
+  renderHook(() => useAuth(), { wrapper: SessionRouteProvider });
 });
