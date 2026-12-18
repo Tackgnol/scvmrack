@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { badRequest, sendApiError } from '../errors.js';
 import { limitMax } from '../lib/rate-limits.js';
 import type { EnvelopeProblem } from '../lib/monitoring-envelope.js';
-import { forwardMonitoringEnvelope } from '../services/monitoring-service.js';
+import { forwardMonitoringEnvelope, parseProjectIds } from '../services/monitoring-service.js';
 
 /** The wording each refusal keeps. Clients match on the code, not the message. */
 const problemMessages: Record<EnvelopeProblem, string> = {
@@ -16,6 +16,17 @@ const tunnel: FastifyPluginAsync = async (fastify): Promise<void> => {
   if (!upstreamHost) {
     fastify.log.warn(
       'GLITCHTIP_UPSTREAM not set; /api/tunnel route not registered'
+    );
+    return;
+  }
+
+  const { projects: allowedProjects, rejected } = parseProjectIds(process.env.GLITCHTIP_PROJECT_IDS);
+  if (rejected.length > 0) {
+    fastify.log.warn({ rejected }, 'GLITCHTIP_PROJECT_IDS has non-numeric entries; ignoring them');
+  }
+  if (allowedProjects.size === 0) {
+    fastify.log.warn(
+      'GLITCHTIP_PROJECT_IDS names no usable project; /api/tunnel route not registered'
     );
     return;
   }
@@ -37,7 +48,7 @@ const tunnel: FastifyPluginAsync = async (fastify): Promise<void> => {
       },
     },
     async (request, reply) => {
-      const forwarded = await forwardMonitoringEnvelope(request.body, upstreamHost);
+      const forwarded = await forwardMonitoringEnvelope(request.body, upstreamHost, allowedProjects);
       if (!forwarded.ok) {
         return sendApiError(
           reply,

@@ -1,6 +1,3 @@
-// 5 = scvmrack_fe, 6 = scvmrack_be, 7 = scvmrack_canary (GlitchTip project ids)
-const ALLOWED_PROJECTS = new Set(['5', '6', '7']);
-
 /** Where an accepted envelope goes, and the envelope to send there. */
 export type EnvelopeTarget = {
   projectId: string;
@@ -19,7 +16,10 @@ export type EnvelopeProblem =
  * the allow list. Returns only a problem code for a refusal, never any part of
  * the envelope or the DSN key, so a caller cannot log either by accident.
  */
-export function readEnvelopeTarget(body: unknown): EnvelopeTarget | EnvelopeProblem {
+export function readEnvelopeTarget(
+  body: unknown,
+  allowedProjects: ReadonlySet<string>
+): EnvelopeTarget | EnvelopeProblem {
   if (typeof body !== 'string' || body.length === 0) {
     return 'EMPTY_ENVELOPE';
   }
@@ -42,7 +42,7 @@ export function readEnvelopeTarget(body: unknown): EnvelopeTarget | EnvelopeProb
     return 'INVALID_ENVELOPE_HEADER';
   }
 
-  if (!ALLOWED_PROJECTS.has(projectId)) {
+  if (!allowedProjects.has(projectId)) {
     return 'UNKNOWN_SENTRY_PROJECT';
   }
   return { projectId, sentryKey, envelope: body };
