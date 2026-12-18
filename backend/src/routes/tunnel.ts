@@ -1,15 +1,32 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { badRequest, sendApiError } from '../errors.js';
 import { limitMax } from '../lib/rate-limits.js';
+import type { EnvelopeProblem } from '../lib/monitoring-envelope.js';
+import { forwardMonitoringEnvelope, parseProjectIds } from '../services/monitoring-service.js';
 
-// 5 = scvmrack_fe, 6 = scvmrack_be, 7 = scvmrack_canary (GlitchTip project ids)
-const ALLOWED_PROJECTS = new Set(['5', '6', '7']);
+/** The wording each refusal keeps. Clients match on the code, not the message. */
+const problemMessages: Record<EnvelopeProblem, string> = {
+  EMPTY_ENVELOPE: 'Sentry envelope is required',
+  INVALID_ENVELOPE_HEADER: 'Sentry envelope header is invalid',
+  UNKNOWN_SENTRY_PROJECT: 'Sentry project is not allowed',
+};
 
 const tunnel: FastifyPluginAsync = async (fastify): Promise<void> => {
   const upstreamHost = process.env.GLITCHTIP_UPSTREAM;
   if (!upstreamHost) {
     fastify.log.warn(
       'GLITCHTIP_UPSTREAM not set; /api/tunnel route not registered'
+    );
+    return;
+  }
+
+  const { projects: allowedProjects, rejected } = parseProjectIds(process.env.GLITCHTIP_PROJECT_IDS);
+  if (rejected.length > 0) {
+    fastify.log.warn({ rejected }, 'GLITCHTIP_PROJECT_IDS has non-numeric entries; ignoring them');
+  }
+  if (allowedProjects.size === 0) {
+    fastify.log.warn(
+      'GLITCHTIP_PROJECT_IDS names no usable project; /api/tunnel route not registered'
     );
     return;
   }
@@ -31,59 +48,19 @@ const tunnel: FastifyPluginAsync = async (fastify): Promise<void> => {
       },
     },
     async (request, reply) => {
-      const envelope = request.body;
-      if (typeof envelope !== 'string' || envelope.length === 0) {
+      const forwarded = await forwardMonitoringEnvelope(request.body, upstreamHost, allowedProjects);
+      if (!forwarded.ok) {
         return sendApiError(
           reply,
           request,
-          badRequest('EMPTY_ENVELOPE', 'Sentry envelope is required')
+          badRequest(forwarded.problem, problemMessages[forwarded.problem])
         );
       }
-
-      const headerLine = envelope.split('\n', 1)[0];
-      let projectId: string;
-      let sentryKey: string;
-      try {
-        const header = JSON.parse(headerLine) as { dsn?: unknown };
-        if (typeof header.dsn !== 'string') {
-          throw new Error('no dsn');
-        }
-        const dsnUrl = new URL(header.dsn);
-        projectId = dsnUrl.pathname.replace(/^\/+/, '');
-        sentryKey = dsnUrl.username;
-        if (!sentryKey) {
-          throw new Error('no key');
-        }
-      } catch {
-        return sendApiError(
-          reply,
-          request,
-          badRequest('INVALID_ENVELOPE_HEADER', 'Sentry envelope header is invalid')
-        );
-      }
-
-      if (!ALLOWED_PROJECTS.has(projectId)) {
-        return sendApiError(
-          reply,
-          request,
-          badRequest('UNKNOWN_SENTRY_PROJECT', 'Sentry project is not allowed')
-        );
-      }
-
-      const upstream = `${upstreamHost.replace(/\/+$/, '')}/api/${projectId}/envelope/`;
-      const response = await fetch(upstream, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/x-sentry-envelope',
-          'x-sentry-auth': `Sentry sentry_version=7, sentry_key=${sentryKey}, sentry_client=scvmrack-tunnel/1.0`,
-        },
-        body: envelope,
-      });
 
       return reply
-        .code(response.status)
-        .type(response.headers.get('content-type') ?? 'application/json')
-        .send(await response.text());
+        .code(forwarded.response.status)
+        .type(forwarded.response.contentType)
+        .send(forwarded.response.body);
     }
   );
 };
