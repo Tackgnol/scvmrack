@@ -1,7 +1,13 @@
+import { StrictMode, createElement, type ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
-import { characterDetailKey, writeCharacter } from "@/api/characterCache";
+import {
+  registerCharacterEditor,
+  characterDetailKey,
+  writeCharacter,
+} from "@/api/characterCache";
+import { authKeys } from "@/api";
 import { obrKeys } from "@/api/obrKeys";
 import {
   quarantineTabSession,
@@ -403,4 +409,228 @@ test("fatal open response stops without retrying", async () => {
     expect(() => calls[0].options.onerror(thrown)).toThrow();
   });
   expect(result.current.status).toBe("closed");
+});
+
+test("counts targeted refreshes for one character event and one reconnect without duplicates", async () => {
+  const queryClient = createQueryClientMock();
+  queryClient.setQueryData(partyDetailQueryKey("party-1"), {
+    id: "party-1",
+    members: [{ characterId: "char-1" }],
+  });
+  (useQueryClient as any).mockReturnValue(queryClient);
+  const invalidateSpy = vi.mocked(queryClient.invalidateQueries);
+  const onChanged = vi.fn();
+  const onRosterChanged = vi.fn();
+  const onReconnected = vi.fn();
+
+  renderHook(() =>
+    usePartyStream("party-1", {
+      memberIds: ["char-1", "char-2"],
+      onChanged,
+      onRosterChanged,
+      onReconnected,
+    }),
+  );
+
+  // Initial open: 1 roster + 1 detail, 0 member detail invalidations.
+  await act(async () => {
+    await calls[0].options.onopen(okResponse);
+  });
+  expect(invalidateSpy).toHaveBeenCalledTimes(2);
+  expect(onChanged).toHaveBeenCalledTimes(1);
+  expect(onRosterChanged).toHaveBeenCalledTimes(1);
+  expect(onReconnected).not.toHaveBeenCalled();
+
+  // Duplicate connection notification while already open: ignored.
+  invalidateSpy.mockClear();
+  await act(async () => {
+    await calls[0].options.onopen(okResponse);
+  });
+  expect(invalidateSpy).not.toHaveBeenCalled();
+  expect(onChanged).toHaveBeenCalledTimes(1);
+  expect(onRosterChanged).toHaveBeenCalledTimes(1);
+  expect(onReconnected).not.toHaveBeenCalled();
+
+  // One character-only event: 1 targeted character invalidation, 0 roster/detail/onRosterChanged.
+  invalidateSpy.mockClear();
+  act(() => {
+    emit("character.updated", {
+      type: "character.updated",
+      characterId: "char-1",
+      fields: ["currentHp"],
+    });
+  });
+  expect(invalidateSpy).toHaveBeenCalledTimes(1);
+  expect(invalidateSpy).toHaveBeenCalledWith({
+    queryKey: ["get", "/api/characters/{id}", { params: { path: { id: "char-1" } } }],
+  });
+  expect(onChanged).toHaveBeenCalledTimes(2);
+  expect(onRosterChanged).toHaveBeenCalledTimes(1);
+
+  // One reconnect after a transport drop: 1 roster + 1 detail + 1 per unique member (char-1, char-2).
+  invalidateSpy.mockClear();
+  act(() => calls[0].options.onerror(new Error("network drop")));
+  await act(async () => {
+    await calls[0].options.onopen(okResponse);
+  });
+  expect(invalidateSpy).toHaveBeenCalledTimes(4);
+  expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: partyRosterQueryKey() });
+  expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: partyDetailQueryKey("party-1") });
+  expect(invalidateSpy).toHaveBeenCalledWith({
+    queryKey: ["get", "/api/characters/{id}", { params: { path: { id: "char-1" } } }],
+  });
+  expect(invalidateSpy).toHaveBeenCalledWith({
+    queryKey: ["get", "/api/characters/{id}", { params: { path: { id: "char-2" } } }],
+  });
+  expect(onReconnected).toHaveBeenCalledTimes(1);
+});
+
+test("ignores late events from a prior party, prior account, or after unmount", async () => {
+  const queryClient = createQueryClientMock();
+  (useQueryClient as any).mockReturnValue(queryClient);
+  const invalidateSpy = vi.mocked(queryClient.invalidateQueries);
+  const onChanged = vi.fn();
+  const onRosterChanged = vi.fn();
+
+  const { result, rerender, unmount } = renderHook(
+    ({ partyId, accountKey }) =>
+      usePartyStream(partyId, { accountKey, onChanged, onRosterChanged }),
+    { initialProps: { partyId: "party-1", accountKey: "user-1" } },
+  );
+
+  const firstStream = calls[0];
+  act(() => {
+    firstStream.options.onmessage({
+      event: "party.presenceSnapshot",
+      data: JSON.stringify({ type: "party.presenceSnapshot", presence: { "char-1": true } }),
+    });
+  });
+  expect(result.current.presenceByCharacter).toEqual({ "char-1": true });
+
+  // Switch party: old stream aborts and its late events are discarded.
+  rerender({ partyId: "party-2", accountKey: "user-1" });
+  expect(firstStream.options.signal.aborted).toBe(true);
+  expect(result.current.presenceByCharacter).toEqual({});
+  invalidateSpy.mockClear();
+  onChanged.mockClear();
+  onRosterChanged.mockClear();
+
+  act(() => {
+    firstStream.options.onmessage({
+      event: "character.updated",
+      data: JSON.stringify({ type: "character.updated", characterId: "char-1", fields: ["currentHp"] }),
+    });
+    firstStream.options.onmessage({
+      event: "character.joined",
+      data: JSON.stringify({ type: "character.joined", characterId: "char-1" }),
+    });
+  });
+  await act(async () => {
+    await firstStream.options.onopen(okResponse);
+  });
+  expect(invalidateSpy).not.toHaveBeenCalled();
+  expect(onChanged).not.toHaveBeenCalled();
+  expect(onRosterChanged).not.toHaveBeenCalled();
+
+  // Switch account: prior account's stream aborts and its late events are discarded.
+  const secondStream = calls[1];
+  rerender({ partyId: "party-2", accountKey: "user-2" });
+  expect(secondStream.options.signal.aborted).toBe(true);
+  act(() => {
+    secondStream.options.onmessage({
+      event: "character.updated",
+      data: JSON.stringify({ type: "character.updated", characterId: "char-1", fields: ["silver"] }),
+    });
+  });
+  expect(invalidateSpy).not.toHaveBeenCalled();
+
+  // Unmount: active stream aborts and late events do nothing.
+  const thirdStream = calls[2];
+  unmount();
+  expect(thirdStream.options.signal.aborted).toBe(true);
+  act(() => {
+    thirdStream.options.onmessage({
+      event: "character.updated",
+      data: JSON.stringify({ type: "character.updated", characterId: "char-1", fields: ["omens"] }),
+    });
+  });
+  expect(invalidateSpy).not.toHaveBeenCalled();
+});
+
+test("keeps a single live subscription across React StrictMode mount/cleanup", () => {
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(StrictMode, null, children);
+
+  const { unmount } = renderHook(() => usePartyStream("party-1"), { wrapper });
+
+  const liveStreams = calls.filter((call) => !call.options.signal.aborted);
+  expect(liveStreams).toHaveLength(1);
+
+  unmount();
+  expect(calls.every((call) => call.options.signal.aborted)).toBe(true);
+});
+
+test("marks active-editor character stale-on-next-read instead of refetching on remote update", () => {
+  const queryClient = createQueryClientMock();
+  (useQueryClient as any).mockReturnValue(queryClient);
+  const invalidateSpy = vi.mocked(queryClient.invalidateQueries);
+
+  renderHook(() => usePartyStream("party-1"));
+
+  const release = registerCharacterEditor(queryClient, (id) => id === "char-1");
+  act(() => {
+    emit("character.updated", {
+      type: "character.updated",
+      characterId: "char-1",
+      fields: ["miseryCount"],
+    });
+  });
+  expect(invalidateSpy).toHaveBeenCalledWith({
+    queryKey: ["get", "/api/characters/{id}", { params: { path: { id: "char-1" } } }],
+    refetchType: "none",
+  });
+
+  release();
+});
+
+test("reconnects after unexpected EOF, but ignores a close after cleanup", async () => {
+  const reconnected = vi.fn();
+  const { unmount } = renderHook(() => usePartyStream("p", { onReconnected: reconnected }));
+  const stream = calls[0].options;
+  await act(async () => stream.onopen(okResponse));
+  // fetch-event-source forwards an exception in onclose to onerror for retry.
+  expect(() => stream.onclose()).toThrow("ended unexpectedly");
+  act(() => stream.onerror(new Error("EOF")));
+  await act(async () => stream.onopen(okResponse));
+  expect(reconnected).toHaveBeenCalledTimes(1);
+  unmount();
+  expect(() => stream.onclose()).not.toThrow();
+});
+
+test("retires the prior sheet or room even if its party stays the same", () => {
+  const changed = vi.fn();
+  const { rerender } = renderHook(
+    (ownerKey: string) => usePartyStream("p", { ownerKey, onChanged: changed }),
+    { initialProps: "old" },
+  );
+  rerender("current");
+  expect(calls[0].options.signal.aborted).toBe(true);
+  expect(calls[1].options.signal.aborted).toBe(false);
+  act(() => emit("character.updated", { type: "character.updated", characterId: "old", fields: [] }));
+  expect(changed).not.toHaveBeenCalled();
+});
+
+test("rejects prior-account data as soon as the session changes, even before effect cleanup", () => {
+  const client = createQueryClientMock();
+  client.setQueryData(authKeys.session(), { user: { id: "first" } });
+  vi.mocked(useQueryClient).mockReturnValue(client);
+  const changed = vi.fn();
+  renderHook(() => usePartyStream("p", { onChanged: changed }));
+  act(() => {
+    client.setQueryData(authKeys.session(), { user: { id: "second" } });
+    emit("character.updated", { type: "character.updated", characterId: "old", fields: [] });
+  });
+  expect(changed).not.toHaveBeenCalled();
+  expect(calls[0].options.signal.aborted).toBe(true);
+  expect(calls.filter(({ options }) => !options.signal.aborted)).toHaveLength(1);
 });

@@ -10,6 +10,23 @@ import { API_LOCALES, getApiLocale } from '@/hooks/utils';
 
 const DETAIL_PATH = '/api/characters/{id}';
 
+type HasLocalEdits = (id: string) => boolean;
+const editors = new WeakMap<QueryClient, Set<HasLocalEdits>>();
+
+/** Read the owning editor's live queue for this cache, including background sheets. */
+export function registerCharacterEditor(client: QueryClient, hasEdits: HasLocalEdits) {
+  const readers = editors.get(client) ?? new Set<HasLocalEdits>();
+  editors.set(client, readers);
+  readers.add(hasEdits);
+  return () => {
+    readers.delete(hasEdits);
+  };
+}
+
+export function hasActiveCharacterEdit(client: QueryClient, id: string): boolean {
+  return Array.from(editors.get(client) ?? []).some((hasEdits) => hasEdits(id));
+}
+
 type CharacterWrite =
   | CharacterResponse
   | undefined
@@ -120,5 +137,47 @@ export function markCharacterStale(
       queryKey: characterDetailKey(id, locale),
       exact: true,
     });
+  }
+}
+
+/**
+ * Marks a character stale after a remote party event (SSE update, membership change, reconnect).
+ * Idle screens refetch immediately; if an editor holds queued or in-flight patches for `id`,
+ * marks stale-on-next-read (`refetchType: 'none'`) so a delayed detail GET cannot overwrite
+ * optimistic state and reconciliation flows through the existing PATCH / 409 save contract.
+ */
+export function markCharacterRemoteUpdate(
+  queryClient: QueryClient,
+  id: string,
+): void {
+  if (hasActiveCharacterEdit(queryClient, id)) {
+    void queryClient.invalidateQueries({
+      queryKey: ['get', DETAIL_PATH, { params: { path: { id } } }],
+      refetchType: 'none',
+    });
+    return;
+  }
+
+  markCharacterStale(queryClient, id);
+}
+
+/**
+ * Clears a stale `partyId` across every cached locale copy of `characterId`, ONLY when the
+ * cached copy still names `expectedPartyId`. Leaves unrelated parties untouched and never refetches.
+ */
+export function clearStalePartyMembership(
+  queryClient: QueryClient,
+  characterId: string,
+  expectedPartyId: string,
+): void {
+  for (const locale of API_LOCALES) {
+    const key = characterDetailKey(characterId, locale);
+    const cached = queryClient.getQueryData<CharacterResponse>(key);
+    if (cached && cached.partyId === expectedPartyId) {
+      queryClient.setQueryData<CharacterResponse>(key, {
+        ...cached,
+        partyId: null,
+      });
+    }
   }
 }

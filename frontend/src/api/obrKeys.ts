@@ -7,8 +7,9 @@ export const obrKeys = {
     [...obrKeys.participations(), roomId] as const,
   // Mirrors SDK 0.1.1's private roster keys; RosterLiveUpdates tests the contract.
   cards: () => [...obrKeys.all, "cards"] as const,
+  roomCards: (roomId: string) => [...obrKeys.cards(), roomId] as const,
   cardSet: (roomId: string, ids: string[], locale?: ApiLocale) =>
-    [...obrKeys.cards(), roomId, ids, locale] as const,
+    [...obrKeys.roomCards(roomId), ids, locale] as const,
   bindings: (roomId: string) =>
     [...obrKeys.all, "rooms", roomId, "bindings"] as const,
 };
