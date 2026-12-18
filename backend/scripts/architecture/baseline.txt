@@ -41,10 +41,7 @@ RPG-427 ui-internals frontend/src/pages/PartyCharacterPage.tsx useQueryClient@13
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx @tanstack/react-query#useQueryClient
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx frontend/src/api/characterCache.ts#markCharacterStale
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx useQueryClient@13ce40502515
-RPG-432 domain-io backend/src/lib/class-attribution.ts type backend/src/lib/class-model.ts#ClassSource -> type @prisma/client#ClassSource
 RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#Class
-RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#ClassSource
-RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#Prisma
 RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#Ability
 RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#AbilityTableRow
 RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#Class

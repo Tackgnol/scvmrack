@@ -1,7 +1,6 @@
 import { apiError } from '../errors.js';
-import type { Class, ClassSource, Prisma } from '@prisma/client';
-
-export type { ClassSource };
+import type { Class } from '@prisma/client';
+import type { ClassSource, ClassStatus, ClassVisibility } from './class-enum-values.js';
 
 /** Prefix of every translation key a Custom Class owns (`cc.<classId>.…`); Book keys never use it. */
 const CUSTOM_CLASS_KEY_PREFIX = 'cc.';
@@ -36,13 +35,17 @@ export const REMOVAL_MARKER = '[removed by moderation]';
  */
 
 /** `isAvailable` as a database filter, for queries that must agree with it. */
-export const availableWhere = { status: 'active', takenDownAt: null } satisfies Prisma.ClassWhereInput;
+export const availableWhere = { status: 'active' as ClassStatus, takenDownAt: null };
 
 /** `mayUse` as a database filter, for queries that must agree with it. */
 export function usableByWhere(viewerId: string) {
   return {
-    OR: [{ source: { not: 'user' } }, { visibility: 'public' }, { ownerUserId: viewerId }],
-  } satisfies Prisma.ClassWhereInput;
+    OR: [
+      { source: { not: 'user' as ClassSource } },
+      { visibility: 'public' as ClassVisibility },
+      { ownerUserId: viewerId },
+    ],
+  };
 }
 
 /** Whether a class version can be used at all: active and not taken down. */

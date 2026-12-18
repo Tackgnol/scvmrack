@@ -1,11 +1,19 @@
 import type {
+  Prisma,
+  ClassSource,
   ClassStatus,
   ClassVisibility,
   GettingBetterRule,
   ModerationReportReason,
   ModerationReportStatus,
 } from '@prisma/client';
-import { CLASS_STATUSES, CLASS_VISIBILITIES, GETTING_BETTER_RULES } from '../lib/class-enum-values.js';
+import {
+  CLASS_SOURCES,
+  CLASS_STATUSES,
+  CLASS_VISIBILITIES,
+  GETTING_BETTER_RULES,
+} from '../lib/class-enum-values.js';
+import { availableWhere, usableByWhere } from '../lib/class-model.js';
 import { MODERATION_REPORT_REASONS, MODERATION_REPORT_STATUSES } from '../lib/moderation-enum-values.js';
 
 /**
@@ -27,6 +35,7 @@ type SameMembers<Tuple extends readonly string[], Enum extends string> = [Tuple[
 
 type Assert<T extends true> = T;
 
+export type ClassSourceParity = Assert<SameMembers<typeof CLASS_SOURCES, ClassSource>>;
 export type ClassStatusParity = Assert<SameMembers<typeof CLASS_STATUSES, ClassStatus>>;
 export type ClassVisibilityParity = Assert<SameMembers<typeof CLASS_VISIBILITIES, ClassVisibility>>;
 export type GettingBetterRuleParity = Assert<SameMembers<typeof GETTING_BETTER_RULES, GettingBetterRule>>;
@@ -36,3 +45,13 @@ export type ModerationReportReasonParity = Assert<
 export type ModerationReportStatusParity = Assert<
   SameMembers<typeof MODERATION_REPORT_STATUSES, ModerationReportStatus>
 >;
+
+/**
+ * The class filters stay in `lib/class-model.ts` beside the predicates they must agree with
+ * (`availableWhere` with `isAvailable`, `usableByWhere` with `mayUse`), so the pair cannot be
+ * changed in isolation. This is where they are proved to still be valid Prisma queries.
+ */
+type ValidClassFilter<T extends Prisma.ClassWhereInput> = T;
+
+export type AvailableWhereIsAQuery = ValidClassFilter<typeof availableWhere>;
+export type UsableByWhereIsAQuery = ValidClassFilter<ReturnType<typeof usableByWhere>>;

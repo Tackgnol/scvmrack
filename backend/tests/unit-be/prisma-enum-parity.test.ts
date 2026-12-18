@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { CLASS_STATUSES, CLASS_VISIBILITIES, GETTING_BETTER_RULES } from '../../src/lib/class-enum-values.ts';
+import {
+  CLASS_SOURCES,
+  CLASS_STATUSES,
+  CLASS_VISIBILITIES,
+  GETTING_BETTER_RULES,
+} from '../../src/lib/class-enum-values.ts';
 import {
   MODERATION_REPORT_REASONS,
   MODERATION_REPORT_STATUSES,
@@ -24,6 +29,7 @@ function schemaEnum(name: string): string[] {
 }
 
 const pairs: [string, readonly string[]][] = [
+  ['ClassSource', CLASS_SOURCES],
   ['ClassStatus', CLASS_STATUSES],
   ['ClassVisibility', CLASS_VISIBILITIES],
   ['GettingBetterRule', GETTING_BETTER_RULES],
