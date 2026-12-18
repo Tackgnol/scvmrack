@@ -16,6 +16,9 @@ import {
     ResourceRow,
     SummaryBar,
 } from '@/components';
+import { useSummaryDetailState } from '@/hooks/useSummaryDetailState';
+import SummaryDetailContent from '@/components/molecules/summary/SummaryDetailContent';
+import SummaryDetailPopper from '@/components/molecules/summary/SummaryDetailPopper';
 import { SectionAccordion } from '@/components/molecules/character/SectionAccordion';
 import { GettingBetterPanel } from '@/components/organisms/getting-better/GettingBetterPanel';
 import {
@@ -89,7 +92,8 @@ export function CharacterSheet({
     onClassLinkClick,
 }: CharacterSheetProps) {
     const { t } = useTranslation();
-    const { id, equipment, hasBackpack, isAuthenticated, locale } = useSheetDetails();
+    const { id, equipment, hasBackpack, isAuthenticated, locale, summaryMetrics } = useSheetDetails();
+    const detail = useSummaryDetailState();
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
     const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -137,7 +141,23 @@ export function CharacterSheet({
             ]}
         >
             <Box>
-                <SummaryBar />
+                <SummaryBar
+                    summaryMetrics={summaryMetrics}
+                    activeDetail={detail.activeDetail}
+                    onPinToggle={detail.togglePinnedDetail}
+                />
+                <SummaryDetailPopper
+                    open={detail.popperOpen}
+                    anchorEl={detail.anchorEl}
+                    accentColor={detail.popperAccent}
+                    onClickAway={detail.handleClickAway}
+                >
+                    <SummaryDetailContent
+                        activeDetail={detail.activeDetail}
+                        summaryMetrics={summaryMetrics}
+                        unknownOriginLabel={t('modifiers.computed.unknownOrigin')}
+                    />
+                </SummaryDetailPopper>
                 <ResourceRow readOnly={readOnly} />
                 <EquippedBar readOnly={readOnly} />
             </Box>

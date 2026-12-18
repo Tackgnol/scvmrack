@@ -1,3 +1,4 @@
+import { useSummaryMetrics } from '@/hooks/useSummaryMetrics';
 import { useCharacter } from '@/CharacterContext/CharacterContext';
 
 export function useCharacterStatus() {
@@ -15,6 +16,7 @@ export function useCharacterStatus() {
 export function useSheetDetails() {
   const { character, isAuthenticated, locale } = useCharacter();
   return {
+    summaryMetrics: useSummaryMetrics(character),
     id: character?.id, equipment: character?.equipment ?? [],
     hasBackpack: Boolean(character?.storage?.length), isAuthenticated, locale,
   };

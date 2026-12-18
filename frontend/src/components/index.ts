@@ -1,4 +1,5 @@
 // Atoms
+export { default as SummaryStatButton } from './atoms/SummaryStatButton/SummaryStatButton';
 export { default as AnimatedNumber } from './atoms/AnimatedNumber';
 export { default as ItemQuantityBadge } from './atoms/ItemQuantityBadge';
 
@@ -14,7 +15,6 @@ export { default as Footer } from './molecules/Footer';
 export { default as ResourceRow } from './molecules/ResourceRow';
 export { default as ItemAutocomplete } from './molecules/ItemAutocomplete';
 export { default as InventoryItemSlot } from './molecules/InventoryItemSlot';
-export { default as SummaryStatButton } from './molecules/SummaryStatButton';
 export { default as AbilityCardsGrid } from './molecules/ability/AbilityCardsGrid';
 export { default as AbilityCard } from './molecules/ability/AbilityCard';
 export { default as NoteSection } from './molecules/character/NoteSection';
