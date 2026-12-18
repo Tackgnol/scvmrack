@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import prisma from '../../../src/lib/prisma.js';
 import { blankClassDraft, type ClassDraft } from '../../../src/lib/class-draft.js';
-import { blankedContent, versionColumns } from '../../../src/lib/class-version.js';
+import { blankedContent, versionColumns } from '../../../src/repositories/class-version-mapper.js';
 import {
   deleteVersion,
   readVersionDraft,

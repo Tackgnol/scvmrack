@@ -6,13 +6,13 @@
 
 import type { Ability, AbilityTableRow, Class, ClassAbilityModifier, Prisma, Translation } from '@prisma/client';
 import { SUPPORTED_LOCALES, type SupportedLocale } from '../config/locales.js';
-import type { AbilityStat } from './ability-modifier-values.js';
-import type { TableDie } from './class-draft-values.js';
-import { type AbilityModifierDraft, type ClassDraft, type Localized } from './class-draft.js';
-import { itemFromRow, itemTypeOf, stableItemKeys, type ItemRowRead } from './class-items.js';
-import { customClassKeyRoot } from './class-model.js';
-import { CLASSLESS_DEFAULTS } from './classless-defaults.js';
-import { stableKeys } from './stable-keys.js';
+import type { AbilityStat } from '../lib/ability-modifier-values.js';
+import type { TableDie } from '../lib/class-draft-values.js';
+import { type AbilityModifierDraft, type ClassDraft, type Localized } from '../lib/class-draft.js';
+import { itemFromRow, itemTypeOf, stableItemKeys, type ItemRowRead } from '../lib/class-items.js';
+import { customClassKeyRoot } from '../lib/class-model.js';
+import { CLASSLESS_DEFAULTS } from '../lib/classless-defaults.js';
+import { stableKeys } from '../lib/stable-keys.js';
 
 type TextRow = Pick<Translation, 'key' | 'locale' | 'value'>;
 type ItemTable = 'weapon' | 'armor';

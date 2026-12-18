@@ -1,9 +1,0 @@
-RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#Class
-RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#Ability
-RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#AbilityTableRow
-RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#Class
-RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#ClassAbilityModifier
-RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#Prisma
-RPG-432 domain-io backend/src/lib/class-version.ts type @prisma/client#Translation
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-items.ts#CLASS_ITEM_KEY
-RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-model.ts#customClassKeyPattern

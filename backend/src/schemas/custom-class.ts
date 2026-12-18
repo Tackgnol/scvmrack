@@ -22,9 +22,12 @@ import {
 } from '../lib/class-draft-values.js';
 import { SUPPORTED_LOCALES } from '../config/locales.js';
 import { ABILITY_STATS } from '../lib/ability-modifier-values.js';
-import { CLASS_ITEM_KEY } from '../lib/class-items.js';
+import {
+  CLASS_ITEM_KEY,
+  CUSTOM_CLASS_ABILITY_KEY_PATTERN,
+  CUSTOM_CLASS_ORIGIN_KEY_PATTERN,
+} from '../lib/class-draft-values.js';
 import { CLASS_STATUSES, CLASS_VISIBILITIES, GETTING_BETTER_RULES } from '../lib/class-enum-values.js';
-import { customClassKeyPattern } from '../lib/class-model.js';
 import { IdSchema, NullableIdSchema } from './character.js';
 import { DraftPreviewSchema } from './draft.js';
 
@@ -48,7 +51,7 @@ const OriginSchema = {
   ...LocalizedSchema,
   properties: {
     ...LocalizedSchema.properties,
-    key: { type: 'string', pattern: customClassKeyPattern('origin') },
+    key: { type: 'string', pattern: CUSTOM_CLASS_ORIGIN_KEY_PATTERN },
   },
 } as const;
 
@@ -190,7 +193,7 @@ const AbilitySchema = {
     'table',
   ],
   properties: {
-    key: { type: 'string', pattern: customClassKeyPattern('ability') },
+    key: { type: 'string', pattern: CUSTOM_CLASS_ABILITY_KEY_PATTERN },
     random: { type: 'boolean' },
     name: NameSchema,
     text: LocalizedSchema,

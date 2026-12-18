@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { CLASS_ITEM_KEY, ITEM_TABLES } from '../../src/lib/class-draft-values.ts';
 
 import {
   blankClassItem,
@@ -104,4 +105,20 @@ test('stored rows read the way the sheet and generator expect', () => {
     maxTier: 2,
     modifiers: [],
   });
+});
+
+// CLASS_ITEM_KEY is written out so the schema layer may read it (a call anywhere in
+// class-draft-values.ts would stop that), so nothing but this test holds it to ITEM_TABLES.
+test('CLASS_ITEM_KEY still names exactly the table prefixes it is built from', () => {
+  const prefixes = Object.values(ITEM_TABLES).map((t) => t.prefix.slice(0, -1));
+  const expected = `(${prefixes.join('|')})\\.cc-([0-9]{1,9})-([0-9]{1,9})`;
+
+  assert.equal(CLASS_ITEM_KEY, expected);
+
+  // And it round-trips a real key for every item type.
+  const pattern = new RegExp(`^${CLASS_ITEM_KEY}$`);
+  for (const { prefix } of Object.values(ITEM_TABLES)) {
+    assert.ok(pattern.test(`${prefix}cc-12-3`), `${prefix}cc-12-3 must match`);
+  }
+  assert.ok(!pattern.test('spells.cc-12-3'));
 });
