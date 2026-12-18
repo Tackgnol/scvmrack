@@ -5,8 +5,8 @@ export function replaceableVersions(ids: number[], played: Set<number>, moderate
   return ids.filter((id) => !played.has(id) && !moderated.has(id));
 }
 
-/** Class Items are validated with the draft itself. Only shared grants need a lookup. */
-export function catalogGrants(draft: ClassDraft) {
+/** Collect the item and pet keys granted by abilities. Draft-local items need no catalog lookup. */
+export function abilityCatalogReferences(draft: ClassDraft) {
   const ownRefs = new Set(draft.items.map((item) => item.ref));
   return draft.abilities.flatMap((ability, i) =>
     (
@@ -20,12 +20,12 @@ export function catalogGrants(draft: ClassDraft) {
   );
 }
 
-export function catalogGrantProblems(
+export function catalogItemReferenceProblems(
   draft: ClassDraft,
-  grants: ReturnType<typeof catalogGrants>,
+  references: ReturnType<typeof abilityCatalogReferences>,
   typeByKey: ReadonlyMap<string, string>,
 ): string[] {
-  return grants.flatMap(({ ability, i, key, slot }) => {
+  return references.flatMap(({ ability, i, key, slot }) => {
     const itemType = typeByKey.get(key);
     const who = ability.name[draft.languages[0]].trim() || `ability ${i + 1}`;
     if (!itemType) {
