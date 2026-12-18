@@ -166,8 +166,11 @@ describe("ObrCardRoute", () => {
     await expect.element(page.getByText("1/2")).toBeVisible();
     await expect.element(page.getByText("Kostur (d4)")).toBeVisible();
     await expect.element(page.getByText("Leather armor (−d2)")).toBeVisible();
-    await expect.element(page.getByText("Heavy armor")).toBeVisible();
-    await expect.element(page.getByText("−1 AGILITY")).toBeVisible();
+    const card = page.getByTestId("warband-card");
+    await expect
+      .element(card.getByText("Heavy armor", { exact: true }))
+      .toBeVisible();
+    await expect.element(card.getByText("−1 AGILITY")).toBeVisible();
   });
 
   it("renders a compact status state when the bound card is stale", async () => {
