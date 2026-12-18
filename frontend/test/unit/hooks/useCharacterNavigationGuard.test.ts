@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useCharacterEditor } from '@/hooks/useCharacterEditor';
 import { useCharacterId } from '@/hooks/useCharacterId';
-import { useCharacterNavigationGuard } from '@/router/CharacterNavigationGuard';
+import { useCharacterNavigationGuard } from '@/router/useCharacterNavigationGuard';
 import { writeCharacter } from '@/api/characterCache';
 import { appHistory } from '@/router/history';
 import { setCurrentCharacterIdParam } from '@/router/navigation';

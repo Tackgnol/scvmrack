@@ -1,5 +1,5 @@
 import { useHeaderAccount } from '@/hooks/useHeaderAccount';
-import { useCharacter } from '@/CharacterContext/CharacterContext';
+import { useCharacterStatus } from '@/hooks/useCharacterStatus';
 import { useErrorFeedback } from '@/components/molecules/feedback/ErrorFeedbackProvider';
 import { useSavingIndicator } from '@/hooks/useSavingIndicator';
 import {
@@ -38,11 +38,12 @@ export default function Header() {
     isSaving,
     saveFailed,
     retrySave,
-    character,
+    selected,
+    miseryCount,
     characterId,
     lastCharacterId,
     validationIssues = [],
-  } = useCharacter();
+  } = useCharacterStatus();
   const { showBugReport } = useErrorFeedback();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const showSaving = useSavingIndicator(isSaving);
@@ -50,7 +51,7 @@ export default function Header() {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const homeUrl = buildHomeCallbackUrl(characterId || lastCharacterId);
-  const isSheetRoute = isSheetRoutePath(pathname) && Boolean(character?.id && character.id === characterId);
+  const isSheetRoute = isSheetRoutePath(pathname) && selected;
   const activeCharacterId = characterId || lastCharacterId || undefined;
   const validationSummary = validationIssues
     .map(({ message }) => message)
@@ -100,8 +101,8 @@ export default function Header() {
               >
                 {t('app.betaBadge', 'Beta')}
               </Box>
-              {isSheetRoute && character && (
-                <MiseryHeaderLink count={character.miseryCount} />
+              {isSheetRoute && (
+                <MiseryHeaderLink count={miseryCount} />
               )}
             </Box>
             <Typography

@@ -1,4 +1,4 @@
-import { useCharacter } from '@/CharacterContext/CharacterContext';
+import { useSheetDetails } from '@/hooks/useCharacterStatus';
 import { Abilities } from '@/components/organisms/Abilities';
 import { StorageSection } from '@/components/organisms/StorageSection';
 import { CharacterDescriptors } from '@/components/molecules/character-descriptors/CharacterDescriptors';
@@ -89,20 +89,18 @@ export function CharacterSheet({
     onClassLinkClick,
 }: CharacterSheetProps) {
     const { t } = useTranslation();
-    const { character, isAuthenticated, locale } = useCharacter();
+    const { id, equipment, hasBackpack, isAuthenticated, locale } = useSheetDetails();
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
     const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
 
-    const equipment = character?.equipment ?? [];
     const hasScrolls = equipment.some(isScrollItem);
     const hasPets = equipment.some(isPetItem);
     const hasConsumables = equipment.some(isConsumableUseItem);
-    const hasBackpack = (character?.storage ?? []).length > 0;
     const defaultExpanded = readOnly || !isMobile;
     const animateImpact = stamping && !prefersReducedMotion;
     const gettingBetter = useGettingBetterPreview({
-        characterId: character?.id ?? null,
+        characterId: id ?? null,
         locale,
     });
     const gettingBetterReady = Boolean(gettingBetter.workingDraft);
@@ -147,7 +145,7 @@ export function CharacterSheet({
                 <CharacterNameAndClass
                     onClassLinkClick={onClassLinkClick}
                     classAction={
-                        !readOnly && character?.id && !gettingBetter.isOpen ? (
+                        !readOnly && id && !gettingBetter.isOpen ? (
                             <Button
                                 data-testid="get-better-button"
                                 onClick={gettingBetter.open}
@@ -162,7 +160,7 @@ export function CharacterSheet({
                     }
                 />
             </Box>
-            {!readOnly && character?.id && (
+            {!readOnly && id && (
                 <Box className="print-hidden" sx={{ mb: 2.5 }}>
                     {gettingBetter.isOpen && (
                         <Box
