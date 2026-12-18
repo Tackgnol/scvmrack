@@ -49,7 +49,7 @@ const characterIdRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/character/$characterId',
     component: lazyRouteComponent(() =>
-        import('@/components/obr/ObrLegacyTokenCleanup').then(m => ({ default: m.ObrLegacyTokenCleanup }))
+        import('@/pages/ObrLegacyTokenCleanup').then(m => ({ default: m.ObrLegacyTokenCleanup }))
     ),
 });
 

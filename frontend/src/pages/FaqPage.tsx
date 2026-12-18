@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { useErrorFeedback } from '@/components/molecules/feedback/ErrorFeedbackProvider';
+import { ReportBugButton } from '@/components/molecules/feedback/ReportBugButton';
 import { useTranslation } from 'react-i18next';
 import {
     Box,
@@ -56,14 +56,6 @@ function AnswerSegments({ answer }: { answer: string }) {
 
 export function FaqPage() {
     const { t } = useTranslation();
-    const { showBugReport } = useErrorFeedback();
-
-    const handleReportBug = () => {
-        showBugReport({
-            source: 'faq_bug_report',
-            route: '/faq',
-        });
-    };
 
     const faqs: FaqItem[] = [
         {
@@ -137,14 +129,7 @@ export function FaqPage() {
                     <Typography sx={customStyles.faqPage.answer}>
                         <AnswerSegments answer={answer} />
                     </Typography>
-                    <Button
-                        type="button"
-                        variant="contained"
-                        onClick={handleReportBug}
-                        sx={customStyles.faqPage.reportBugButton}
-                    >
-                        {t('faq.bugReport.reportAction', 'Open bug report')}
-                    </Button>
+                    <ReportBugButton />
                 </Box>
             ),
         },
