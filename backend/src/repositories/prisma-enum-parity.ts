@@ -1,5 +1,6 @@
 import type {
   Prisma,
+  Class,
   ClassSource,
   ClassStatus,
   ClassVisibility,
@@ -13,7 +14,7 @@ import {
   CLASS_VISIBILITIES,
   GETTING_BETTER_RULES,
 } from '../lib/class-enum-values.js';
-import { availableWhere, usableByWhere } from '../lib/class-model.js';
+import { availableWhere, usableByWhere, type ClassVersionRef } from '../lib/class-model.js';
 import { MODERATION_REPORT_REASONS, MODERATION_REPORT_STATUSES } from '../lib/moderation-enum-values.js';
 
 /**
@@ -55,3 +56,12 @@ type ValidClassFilter<T extends Prisma.ClassWhereInput> = T;
 
 export type AvailableWhereIsAQuery = ValidClassFilter<typeof availableWhere>;
 export type UsableByWhereIsAQuery = ValidClassFilter<ReturnType<typeof usableByWhere>>;
+
+/**
+ * The domain names the eight columns its permission rules read (`lib/class-model.ts`) without
+ * importing the client. This proves that list still matches the row: a renamed column fails on
+ * `keyof`, a retyped one fails the mutual check.
+ */
+type SameShape<Domain, Row> = [Domain] extends [Row] ? ([Row] extends [Domain] ? true : false) : false;
+
+export type ClassVersionRefParity = Assert<SameShape<ClassVersionRef, Pick<Class, keyof ClassVersionRef>>>;

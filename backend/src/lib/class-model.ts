@@ -1,5 +1,4 @@
 import { apiError } from '../errors.js';
-import type { Class } from '@prisma/client';
 import type { ClassSource, ClassStatus, ClassVisibility } from './class-enum-values.js';
 
 /** Prefix of every translation key a Custom Class owns (`cc.<classId>.…`); Book keys never use it. */
@@ -21,10 +20,16 @@ export function isCustomClassKey(key: string): boolean {
 }
 
 /** The columns that identify one version of a class and decide who may see it. */
-export type ClassVersionRef = Pick<
-  Class,
-  'id' | 'lineageId' | 'version' | 'source' | 'status' | 'visibility' | 'ownerUserId' | 'takenDownAt'
->;
+export type ClassVersionRef = {
+  id: number;
+  lineageId: string;
+  version: number;
+  source: ClassSource;
+  status: ClassStatus;
+  visibility: ClassVisibility;
+  ownerUserId: string | null;
+  takenDownAt: Date | null;
+};
 
 /** The text a moderation removal puts in place of a class's user-written content. */
 export const REMOVAL_MARKER = '[removed by moderation]';

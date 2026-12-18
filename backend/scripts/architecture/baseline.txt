@@ -41,7 +41,6 @@ RPG-427 ui-internals frontend/src/pages/PartyCharacterPage.tsx useQueryClient@13
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx @tanstack/react-query#useQueryClient
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx frontend/src/api/characterCache.ts#markCharacterStale
 RPG-427 ui-internals frontend/src/pages/PartyPage.tsx useQueryClient@13ce40502515
-RPG-432 domain-io backend/src/lib/class-model.ts type @prisma/client#Class
 RPG-432 feature-routing frontend/src/hooks/useAuth.ts frontend/src/router/history.ts#appHistory
 RPG-432 feature-routing frontend/src/hooks/useAuth.ts frontend/src/router/navigation.ts#navigateToLoggedOut
 RPG-432 feature-routing frontend/src/hooks/useCharacterId.ts frontend/src/router/history.ts#appHistory
