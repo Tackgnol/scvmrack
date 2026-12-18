@@ -1,4 +1,3 @@
-import { Prisma } from '@prisma/client';
 import {
   apiError,
   badRequest,
@@ -17,7 +16,10 @@ import {
   normalizeSubmittedImprovementDraft,
 } from '../lib/getting-better.js';
 import { characterImprovementRepository } from '../repositories/character-improvement-repository.js';
-import type { ImprovementCharacterRow } from '../repositories/character-improvement-repository.js';
+import type {
+  ImprovementCharacterRow,
+  JsonWrite,
+} from '../repositories/character-improvement-repository.js';
 import { isValidLocale, isValidUUID } from '../utils.js';
 import type { PartyEventBus } from '../plugins/party-bus.js';
 import { publishCharacterUpdates } from './character-events.js';
@@ -138,7 +140,7 @@ export function createCharacterImprovementService(
         const created = await characterImprovementRepository.createActive(
           input.id,
           draft.sequence,
-          draft as unknown as Prisma.InputJsonValue,
+          draft as unknown as JsonWrite,
           draft.snapshot.snapshotHash
         );
         return ok(await toPreviewResponse(created, locale, classSettings));
@@ -206,7 +208,7 @@ export function createCharacterImprovementService(
         const updated = await characterImprovementRepository.updateRolledDraft(
           input.id,
           input.improvementId,
-          draft as unknown as Prisma.InputJsonValue,
+          draft as unknown as JsonWrite,
           draft.snapshot.snapshotHash
         );
         if (!updated) {
@@ -307,7 +309,7 @@ export function createCharacterImprovementService(
                 }
               : undefined,
           characterData: data,
-          applied: applied as unknown as Prisma.InputJsonValue,
+          applied: applied as unknown as JsonWrite,
         });
         if (result === 'forbidden') {
           return fail(forbiddenCharacter());

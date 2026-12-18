@@ -106,12 +106,6 @@ RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/hooks/useEqui
 RPG-432 page-feature frontend/src/pages/PrintPage.tsx frontend/src/hooks/useEquipmentSections.ts#isScrollItem@4ebf4103ec77
 RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-items.ts#CLASS_ITEM_KEY
 RPG-432 schema-runtime backend/src/schemas/custom-class.ts backend/src/lib/class-model.ts#customClassKeyPattern
-RPG-432 service-layer backend/src/services/character-generation.ts type @prisma/client#Prisma
-RPG-432 service-layer backend/src/services/character-improvement-apply.ts @prisma/client#Prisma
-RPG-432 service-layer backend/src/services/character-improvement-preview.ts type @prisma/client#Prisma
-RPG-432 service-layer backend/src/services/character-improvement-service.ts @prisma/client#Prisma
-RPG-432 service-layer backend/src/services/character-service.ts type @prisma/client#Prisma
-RPG-432 service-layer backend/src/services/party-membership.ts type @prisma/client#Prisma
 RPG-432 ui-internals frontend/src/components/atoms/NetworkActivityIndicator.tsx @tanstack/react-query#useIsFetching
 RPG-432 ui-internals frontend/src/components/atoms/NetworkActivityIndicator.tsx @tanstack/react-query#useIsMutating
 RPG-432 ui-internals frontend/src/components/molecules/ItemAutocomplete.tsx frontend/src/hooks/useEquipmentSearch.ts#ItemSearchHit

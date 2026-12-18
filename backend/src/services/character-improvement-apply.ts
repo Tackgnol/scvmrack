@@ -1,12 +1,13 @@
-import { Prisma } from '@prisma/client';
 import { Roller, OSRandomEngine } from '@tackgnol/rpg-tools-roller';
 import { abilityGrantedItems } from '../lib/class-grants.js';
 import { hydrateInventoryUses } from './inventory-uses.js';
 import { ABILITY_STATS } from '../lib/ability-modifier-values.js';
 import { buildAppliedImprovement, type ImprovementDraft } from '../lib/getting-better.js';
+import type { CharacterUpdateData } from '../repositories/character-repository.js';
 import type {
   ImprovementCharacterRow,
   ClassAbilityRow,
+  JsonWrite,
 } from '../repositories/character-improvement-repository.js';
 
 /** Inventory entries granted by the abilities an improvement adds; tags come from the catalog at read time. */
@@ -39,8 +40,8 @@ export function characterUpdateFromApplied(
   draft: ImprovementDraft,
   applied: ReturnType<typeof buildAppliedImprovement>,
   grantedItems: unknown[]
-): Prisma.CharacterUpdateInput {
-  const data: Prisma.CharacterUpdateInput = {};
+): CharacterUpdateData {
+  const data: CharacterUpdateData = {};
 
   if (applied.changes.maxHp) {
     data.maxHp = applied.changes.maxHp.to;
@@ -58,14 +59,14 @@ export function characterUpdateFromApplied(
 
   const added = [...appliedDebrisItems(draft), ...grantedItems];
   if (added.length > 0) {
-    data.equipment = [...asObjectArray(row.equipment), ...added] as Prisma.InputJsonValue;
+    data.equipment = [...asObjectArray(row.equipment), ...added] as JsonWrite;
   }
 
   if (applied.changes.abilityKeys) {
     data.abilities = abilityJsonFromKeys(
       row.abilities,
       applied.changes.abilityKeys.to
-    ) as Prisma.InputJsonValue;
+    ) as JsonWrite;
   }
 
   return data;

@@ -1,9 +1,10 @@
-import type { Prisma } from '@prisma/client';
 import { Roller, OSRandomEngine } from '@tackgnol/rpg-tools-roller';
 import {
   characterRepository,
+  type CharacterCreateData,
   type CharacterPartyAccessRow,
   type CharacterSummaryRow,
+  type CharacterUpdateData,
 } from '../repositories/character-repository.js';
 import { characterCreateDataFromDraft, randomCharacterCreateData } from './character-generation.js';
 import { createPartyMembership, ownerCannotJoin } from './party-membership.js';
@@ -153,7 +154,7 @@ async function buildCharacterCreateData(input: {
   draft?: CharacterDraft | null;
   classId?: number | null;
   classless?: boolean;
-}): Promise<ServiceResult<Prisma.CharacterUncheckedCreateInput>> {
+}): Promise<ServiceResult<CharacterCreateData>> {
   if (input.draft) {
     if (
       input.draft.classless &&
@@ -200,7 +201,7 @@ async function buildCharacterCreateData(input: {
  * replacing their scvm in a room loses the old one in the same transaction.
  */
 function insertCharacter(
-  data: Prisma.CharacterUncheckedCreateInput,
+  data: CharacterCreateData,
   target: {
     obrBinding?: ObrPlayerBinding;
     replaceUserId?: string;
@@ -308,7 +309,7 @@ export function createCharacterService(
 
   async function persistForgedCharacter(
     destination: ForgeDestination,
-    data: Prisma.CharacterUncheckedCreateInput,
+    data: CharacterCreateData,
     userId: string,
     replacingGuest: boolean
   ): Promise<ServiceResult<string>> {
@@ -560,7 +561,7 @@ export function createCharacterService(
           }
         }
 
-        const outcome = await characterRepository.update(input.id, updates as Prisma.CharacterUpdateInput, {
+        const outcome = await characterRepository.update(input.id, updates as CharacterUpdateData, {
           expectedUpdatedAt:
             typeof input.body.expectedUpdatedAt === 'string'
               ? new Date(input.body.expectedUpdatedAt)
