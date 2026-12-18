@@ -64,7 +64,7 @@ The arrows describe who asks for work. They do not dictate the React tree. Provi
 
 Both [web](../../frontend/src/main.tsx) and [Owlbear](../../frontend/src/obr-entry.tsx) mount [CoreProviders](../../frontend/src/CoreProviders.tsx) above their content. [CharacterProvider](../../frontend/src/CharacterContext/CharacterContext.tsx) calls [useCurrentCharacter](../../frontend/src/hooks/useCurrentCharacter.ts#L119), which creates the editor. Keep one live editor per mounted root and active character. The header and sheet should consume that same workflow through narrow hooks. Standalone Owlbear entry points compose components that call hooks directly. They need no artificial routing layer.
 
-**Migration risk.** The current hook [pushes browser history](../../frontend/src/hooks/useCurrentCharacter.ts#L201) and installs a [navigation guard](../../frontend/src/hooks/useCharacterNavigationGuard.ts). Move history observation, blocking and redirects to routing code. A component can connect the guard to the editor's public flush command and report outcomes to navigation callbacks. Keep the provider stable across route changes. Test blocked navigation, failed saves, resumed navigation and independent Owlbear startup. Track the editor in [RPG-311](https://linear.app/rpgtoolsco/issue/RPG-311) and remaining route consumers in [RPG-432](https://linear.app/rpgtoolsco/issue/RPG-432).
+[SessionRouteProvider](../../frontend/src/router/SessionRouteProvider.tsx) supplies route inputs and navigation callbacks above the character provider. The [navigation guard](../../frontend/src/router/useCharacterNavigationGuard.ts) asks the editor to flush before leaving. A failed flush blocks ordinary navigation. Confirmed removal may bypass the guard. Verify retry, resumed navigation and forced removal in the [flow tests](../agents/operation-flows.md#entry-points-and-regression-tests).
 
 ### Failure cases to test when moving a caller
 
@@ -106,7 +106,7 @@ Both [web](../../frontend/src/main.tsx) and [Owlbear](../../frontend/src/obr-ent
 
 Resolve aliases, NodeNext `.js` specifiers, indexes, named and star re-exports and literal dynamic imports to their ultimate targets. Count value imports, side-effect imports and runtime re-exports in the cycle graph. Reject new runtime cycles, including a new edge within an existing cycle. Track erased type dependencies separately. Only explicit type-only syntax to a permitted data contract qualifies. A mixed import still creates a runtime edge for its values. Review nonliteral imports against a finite list of targets. Keep generated output outside hand-edited implementation checks, but check every hand-written importer.
 
-Shared values live in a neutral, dependency-free module. Export a readonly tuple and derive its union with `typeof VALUES[number]`. Read it directly from the JSON schema and the calculation. For example, [draft.ts](../../backend/src/schemas/draft.ts) currently obtains `DRAFT_SECTIONS` and `ABILITY_STATS` via [draft-seeds.ts](../../backend/src/lib/draft-seeds.ts), which loads the roller and crypto. The target lets the seed engine depend on those values in the same direction as the schema. Keep the existing enum members, ordering and serialized field names.
+Shared values live in a neutral, dependency-free module. Export a readonly tuple and derive its union with `typeof VALUES[number]`. Read it directly from the JSON schema and the calculation. [Draft schemas](../../backend/src/schemas/draft.ts) and generation share [section names](../../backend/src/lib/draft-section-values.ts) and [ability statistics](../../backend/src/lib/ability-modifier-values.ts). Keep the existing enum members, ordering and serialized field names.
 
 ## Walkthroughs
 
@@ -114,9 +114,9 @@ The [HTTP index](../agents/operation-index.md) links the current registrations a
 
 ### Read an equipment item
 
-**Current check.** [handleAddItem](../../frontend/src/hooks/useOnHandSection.ts#L63) builds a URL and fetches the item. [GET equipment](../../backend/src/routes/equipment/index.ts#L74) passes the item type, ID and optional key to [getItem](../../backend/src/services/equipment-service.ts#L36). The repository looks up the ID. If it is stale and a key exists, the service requests a key lookup. A second miss yields `ITEM_NOT_FOUND`. That fallback is a different query, so a connection failure must never trigger it.
+**Current check.** [handleAddItem](../../frontend/src/hooks/useOnHandSection.ts#L63) calls the [typed equipment client](../../frontend/src/api/equipment.ts). [GET equipment](../../backend/src/routes/equipment/index.ts#L74) passes the item type, ID and optional key to [getItem](../../backend/src/services/equipment-service.ts#L36). The repository looks up the ID. If it is stale and a key exists, the service requests a key lookup. A second miss yields `ITEM_NOT_FOUND`. That fallback is a different query, so a connection failure must never trigger it.
 
-**Target.** Keep the controller and service split. Move the direct fetch to the typed equipment client. The inventory component calls the public equipment hook. The feature owns loading state and hands a successful result to the editor's add operation. The read itself neither mutates a sheet nor publishes an event. Review a hit, a stale ID with a key, a miss and an I/O failure.
+**Target.** Keep the controller and service split. The inventory component calls the public equipment hook. The feature owns loading state and hands a successful result to the editor's add operation. The read itself neither mutates a sheet nor publishes an event. Review a hit, a stale ID with a key, a miss and an I/O failure.
 
 ### Save while another edit is pending
 
@@ -124,7 +124,7 @@ The [HTTP index](../agents/operation-index.md) links the current registrations a
 
 **Target.** Preserve this ordering. The editor serializes writes, retries a transient failure with the identical body and `saveId`, overlays B on the returned sheet and gives B a new ID when sent. Keep the active locale's detail query out of ordinary per-save refetches. On 409 halt and clear the queue before refreshing. Never automatically retry a 429. Review the [lost-response test](../../frontend/test/unit/hooks/useCharacterEditor.test.ts#L429) and [conflict test](../../frontend/test/unit/hooks/useCharacterEditor.test.ts#L346) together. A generic HTTP retry cannot decide which edits belong to a save.
 
-### Target ownership for the next three refactors
+### Ownership and verification
 
 | Operation and entry | Service, I/O and ordering | Completion, failure and verification |
 |---|---|---|
@@ -140,19 +140,19 @@ A feature chooses a bounded retry for a safe read or a replay-safe write. The ty
 
 At `12a7414c`, `git grep -n 'lib/rate-limits' -- backend/src/routes` returns **ten files**. Paths in the table are relative to [routes](../../backend/src/routes). Count import sites, even when one statement imports two symbols.
 
-| Imports from [rate-limits.ts](../../backend/src/lib/rate-limits.ts) | Files | Count |
+| Imports from [rate-limits.ts](../../backend/src/http/rate-limits.ts) | Files | Count |
 |---|---|---|
 | `limitMax` only | `characters/index.ts`, `equipment/index.ts`, `feedback/index.ts`, `obr/config.ts`, `obr/index.ts`, `parties/enemies.ts`, `parties/index.ts`, `tunnel.ts` | 8 |
 | `limitMax` and `reportLimit` | `classes/index.ts` | 1 |
 | `reportLimit` only | `reports/index.ts` | 1 |
 
-All ten configure transport. The shared-auth plugin is an additional caller outside this count. Treat these exact edges as HTTP configuration while [RPG-431](https://linear.app/rpgtoolsco/issue/RPG-431) relocates them. Preserve scale validation, per-route maxima, windows and the shared `clientIp` key. A membership cap or first-publication quota remains a service decision.
+All ten configure transport. The shared-auth plugin is an additional caller outside this count. These imports now point at the HTTP layer. Preserve scale validation, per-route maxima, windows and the shared `clientIp` key. A membership cap or first-publication quota remains a service decision.
 
-[readObrCharacterAccessHeaders](../../backend/src/lib/obr-character-access.ts) parses HTTP input but its module imports a binding repository. Split the parser into a transport-only module returning plain context. Keep the binding lookup in [obrBindingsRepository](../../backend/src/repositories/obr-bindings-repository.ts) and access decisions in services. Importing the parser must not initialize a database client. The type-only `ClassDraft` and `ImprovementDraft` imports in the routes are separate contract edges. Review their exported shapes without counting them as runtime imports.
+[readObrCharacterAccessHeaders](../../backend/src/http/obr-character-access.ts) parses HTTP input and returns plain context. Keep the binding lookup in [obrBindingsRepository](../../backend/src/repositories/obr-bindings-repository.ts) and access decisions in services. Importing the parser must not initialize a database client. The type-only `ClassDraft` and `ImprovementDraft` imports in the routes are separate contract edges. Review their exported shapes without counting them as runtime imports.
 
-### Migration order and existing debt
+### Migration order and original risks
 
-These are migration tasks. The Phase 3 baseline identifies existing violations by rule, importer and resolved symbol or call site. Each needs a removal ticket. Delete resolved entries in the same change. The baseline cannot authorize a new caller, even when the count falls. Preserve [#110](https://github.com/Tackgnol/scvmrack/pull/110)'s repository and service moves and [#112](https://github.com/Tackgnol/scvmrack/pull/112)'s typed draft client.
+This table records the migration starting points. See the [flow guide](../agents/operation-flows.md) for current ownership. The Phase 3 baseline identifies existing violations by rule, importer and resolved symbol or call site. Each needs a removal ticket. Delete resolved entries in the same change. The baseline cannot authorize a new caller, even when the count falls. Preserve [#110](https://github.com/Tackgnol/scvmrack/pull/110)'s repository and service moves and [#112](https://github.com/Tackgnol/scvmrack/pull/112)'s typed draft client.
 
 | Owner and order | Existing debt or risk | Exit evidence |
 |---|---|---|
