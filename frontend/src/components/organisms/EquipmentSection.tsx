@@ -1,5 +1,5 @@
 import { useCharacter } from '@/CharacterContext/CharacterContext.tsx';
-import { ItemSearchHit } from '@/hooks/useEquipmentSearch';
+import type { ItemSearchHit } from '@/hooks/useEquipmentSearch';
 import ItemAutocomplete from '@components/molecules/ItemAutocomplete';
 import {
   Box,

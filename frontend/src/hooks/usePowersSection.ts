@@ -1,5 +1,5 @@
 import { useCharacter } from '@/CharacterContext/CharacterContext';
-import { isScrollItem } from '@/hooks/useEquipmentSections';
+import { isScrollItem } from '@/utils/equipmentSections';
 import { useTrackedUsePips } from '@/hooks/useTrackedUsePips';
 import { type EquipmentUseEntry } from '@components/uses/types';
 

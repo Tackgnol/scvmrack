@@ -1,5 +1,5 @@
 import type { ModerationGround } from "@/api/moderation";
-import { REPORT_REASONS } from "@/api/reports";
+import { REPORT_REASONS } from "@/utils/reportReasons";
 import MorkBorgModal, { ModalButton } from "@/components/molecules/modal/MorkBorgModal";
 import { MenuItem, TextField, Typography } from "@mui/material";
 import { useState } from "react";

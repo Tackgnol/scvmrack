@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { isConsumableUseItem, isEncumbranceExemptItem } from '@/hooks/useEquipmentSections';
+import { isConsumableUseItem, isEncumbranceExemptItem } from '@/utils/equipmentSections';
 import { catalogTorches } from '../../fixtures/catalogConsumables';
 
 test('catalog Torches expose controls while fresh or fully spent', () => {

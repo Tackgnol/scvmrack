@@ -8,7 +8,7 @@ import {
     isConsumableUseItem,
     isPetItem,
     isScrollItem,
-} from '@/hooks/useEquipmentSections';
+} from '@/utils/equipmentSections';
 import { aggregateItems } from '@/utils/aggregateItems';
 import { formatDice } from '@/components/equipped/formatDice';
 import { useErrorFeedback } from '@/components/molecules/feedback/ErrorFeedbackProvider';

@@ -1,4 +1,4 @@
-import {ItemSearchHit, useItemSearch} from '@/hooks/useEquipmentSearch.ts';
+import { type ItemSearchHit, useItemSearch } from '@/hooks/useEquipmentSearch.ts';
 import {customStyles} from '@/theme/morkBorgTheme';
 import {
     getTextLimitIssue,

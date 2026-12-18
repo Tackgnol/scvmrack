@@ -1,4 +1,4 @@
-import { loginUrl } from '@/auth';
+import { useAccountLink } from '@/hooks/useAccountLink';
 import { PartyCreateForm } from '@/components/organisms/party/PartyCreateForm';
 import { Card, CardAction, CardGrid, CardName, Meta } from '@/theme/gm.styles';
 import { Button } from '@mui/material';
@@ -9,6 +9,7 @@ import './GmLockedOverview.styles.css';
 /** Shows a non-interactive GM dashboard preview with a sign-up route. */
 export function GmLockedOverview({ isGuest }: GmLockedOverviewProps) {
   const { t } = useTranslation();
+  const { href } = useAccountLink(false, '/gm');
 
   return (
     <div className="gm-locked-overview">
@@ -51,10 +52,10 @@ export function GmLockedOverview({ isGuest }: GmLockedOverviewProps) {
           </ol>
           {isGuest && <p className="gm-locked-overview__guest">{t('gm.guestCarriesOver', 'Your guest scvm comes with you when you sign up.')}</p>}
           <div className="gm-locked-overview__actions">
-            <Button component="a" href={loginUrl('/gm')} variant="contained">
+            <Button component="a" href={href} variant="contained">
               {t('gm.signUp', 'Sign up')}
             </Button>
-            <a href={loginUrl('/gm')}>{t('gm.logIn', 'Log in')}</a>
+            <a href={href}>{t('gm.logIn', 'Log in')}</a>
           </div>
         </section>
       </div>

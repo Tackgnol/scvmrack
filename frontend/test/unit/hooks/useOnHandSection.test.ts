@@ -67,15 +67,12 @@ test('useOnHandSection adjusts quantities and delegates update/delete/move actio
 
 test('useOnHandSection loads full item payload and transforms pet-specific fields', async () => {
   const addEquipmentItem = vi.fn();
-  fetchMock.mockResolvedValue({
-    ok: true,
-    json: async () => ({
+  fetchMock.mockResolvedValue(Response.json({
       key: 'pet.wolf',
       tags: ['pet'],
       action_die: [6, 'x', 8],
       hp: 3,
-    }),
-  });
+  }));
 
   const wrapperState = createCharacterTestWrapper({
     character: { equipment: [] },
@@ -96,9 +93,11 @@ test('useOnHandSection loads full item payload and transforms pet-specific field
     });
   });
 
-  expect(fetchMock).toHaveBeenCalledWith(
-    'http://localhost:3000/api/equipment/pet/7?key=pet.wolf',
-  );
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const request = fetchMock.mock.calls[0][0] as Request;
+  expect(request.method).toBe('GET');
+  expect(request.url).toBe('http://localhost:3000/api/equipment/pet/7?key=pet.wolf');
+  expect(request.headers.has('authorization')).toBe(false);
   expect(addEquipmentItem).toHaveBeenCalledWith(
     expect.objectContaining({
       key: 'pet.wolf',
@@ -110,11 +109,32 @@ test('useOnHandSection loads full item payload and transforms pet-specific field
   expect(result.current.loadingItems).toEqual([]);
 });
 
-test('useOnHandSection skips add when full item fetch fails', async () => {
+test('useOnHandSection accepts a stale ID resolved by key in a single catalog request', async () => {
   const addEquipmentItem = vi.fn();
-  fetchMock.mockResolvedValue({
-    ok: false,
+  fetchMock.mockResolvedValue(Response.json({ id: 21, key: 'gear.rope', tags: [] }));
+  const { wrapper } = createCharacterTestWrapper({
+    character: { equipment: [] },
+    addEquipmentItem,
   });
+  const { result } = renderHook(() => useOnHandSection(), { wrapper });
+
+  await act(async () => {
+    await result.current.handleAddItem({
+      itemType: 'equipment', id: 12, key: 'gear.rope', name: 'Rope', tags: [],
+    });
+  });
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls[0][0].url).toBe('http://localhost:3000/api/equipment/equipment/12?key=gear.rope');
+  expect(addEquipmentItem).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 21, key: 'gear.rope', name: 'Rope' }),
+  );
+  expect(result.current.loadingItems).toEqual([]);
+});
+
+test.each([404, 429, 500])('useOnHandSection skips add and never retries a %i response', async (status) => {
+  const addEquipmentItem = vi.fn();
+  fetchMock.mockResolvedValue(Response.json({ error: 'item request failed' }, { status }));
 
   const wrapperState = createCharacterTestWrapper({
     character: { equipment: [] },
@@ -135,16 +155,14 @@ test('useOnHandSection skips add when full item fetch fails', async () => {
     });
   });
 
+  expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(addEquipmentItem).not.toHaveBeenCalled();
   expect(result.current.loadingItems).toEqual([]);
 });
 
 test('useOnHandSection tolerates malformed item payloads and falls back to hit data', async () => {
   const addEquipmentItem = vi.fn();
-  fetchMock.mockResolvedValue({
-    ok: true,
-    json: async () => null,
-  });
+  fetchMock.mockResolvedValue(Response.json(null));
 
   const wrapperState = createCharacterTestWrapper({
     character: { equipment: [] },
@@ -176,15 +194,12 @@ test('useOnHandSection tolerates malformed item payloads and falls back to hit d
 
 test('useOnHandSection expands ammo stacks from default amount', async () => {
   const addEquipmentItem = vi.fn();
-  fetchMock.mockResolvedValue({
-    ok: true,
-    json: async () => ({
+  fetchMock.mockResolvedValue(Response.json({
       key: 'ammo.arrows',
       name: 'Arrows',
       tags: ['ammo'],
       default_amount: 3,
-    }),
-  });
+  }));
 
   const wrapperState = createCharacterTestWrapper({
     character: { equipment: [] },
@@ -238,6 +253,7 @@ test('useOnHandSection clears loading state when item fetch throws', async () =>
     });
   });
 
+  expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(addEquipmentItem).not.toHaveBeenCalled();
   expect(result.current.loadingItems).toEqual([]);
 });
