@@ -1,8 +1,3 @@
-RPG-311 feature-routing frontend/src/hooks/useCharacterNavigationGuard.ts frontend/src/router/history.ts#appHistory
-RPG-311 feature-routing frontend/src/hooks/useCurrentCharacter.ts frontend/src/router/history.ts#appHistory
-RPG-311 feature-routing frontend/src/hooks/useCurrentCharacter.ts frontend/src/router/navigation.ts#LOGGED_OUT_QUERY_PARAM
-RPG-311 feature-routing frontend/src/hooks/useCurrentCharacter.ts frontend/src/router/navigation.ts#SESSION_EXPIRED_QUERY_PARAM
-RPG-311 feature-routing frontend/src/hooks/useCurrentCharacter.ts frontend/src/router/navigation.ts#hasCurrentSearchParam
 RPG-427 page-feature frontend/src/pages/JoinPartyPage.tsx frontend/src/hooks/charactersListQuery.ts#fetchCharacterList
 RPG-427 page-feature frontend/src/pages/JoinPartyPage.tsx frontend/src/hooks/charactersListQuery.ts#fetchCharacterList@68039f1049ad
 RPG-427 page-feature frontend/src/pages/JoinPartyPage.tsx frontend/src/hooks/useAuth.ts#useAuth
@@ -60,16 +55,6 @@ RPG-432 domain-io backend/src/lib/getting-better-class-ability.ts type backend/s
 RPG-432 domain-io backend/src/lib/getting-better-types.ts type backend/src/lib/class-model.ts#GettingBetterRule -> type @prisma/client#GettingBetterRule
 RPG-432 domain-io backend/src/lib/moderation-model.ts type @prisma/client#ModerationReportReason
 RPG-432 domain-io backend/src/lib/moderation-model.ts type @prisma/client#ModerationReportStatus
-RPG-432 feature-routing frontend/src/hooks/useAuth.ts frontend/src/router/history.ts#appHistory
-RPG-432 feature-routing frontend/src/hooks/useAuth.ts frontend/src/router/navigation.ts#navigateToLoggedOut
-RPG-432 feature-routing frontend/src/hooks/useCharacterId.ts frontend/src/router/history.ts#appHistory
-RPG-432 feature-routing frontend/src/hooks/useCharacterId.ts frontend/src/router/navigation.ts#getCurrentCharacterIdParam
-RPG-432 feature-routing frontend/src/hooks/useCharacterId.ts frontend/src/router/navigation.ts#setCurrentCharacterIdParam
-RPG-432 feature-routing frontend/src/hooks/useCharactersList.ts frontend/src/router/history.ts#appHistory
-RPG-432 feature-routing frontend/src/hooks/useCharactersList.ts frontend/src/router/navigation.ts#buildHomeCallbackUrl
-RPG-432 feature-routing frontend/src/hooks/useSessionExpiredFlag.ts @tanstack/react-router#useRouterState
-RPG-432 feature-routing frontend/src/hooks/useSessionExpiredFlag.ts frontend/src/router/navigation.ts#SESSION_EXPIRED_QUERY_PARAM
-RPG-432 feature-routing frontend/src/hooks/useSessionExpiredFlag.ts frontend/src/router/navigation.ts#clearCurrentSearchParam
 RPG-432 feature-routing frontend/src/obr/useObrSession.ts frontend/src/router/navigation.ts#SESSION_EXPIRED_QUERY_PARAM
 RPG-432 feature-routing frontend/src/obr/useObrSession.ts frontend/src/router/navigation.ts#clearCurrentSearchParam
 RPG-432 page-feature frontend/src/obr-entry.tsx frontend/src/obr/contextMenu.ts#isObrCardView
@@ -257,7 +242,4 @@ RPG-432 ui-internals frontend/src/pages/PrintPage.tsx frontend/src/analytics/goo
 RPG-432 ui-internals frontend/src/pages/ReportPage.tsx @tanstack/react-query#useMutation
 RPG-432 ui-internals frontend/src/pages/ReportPage.tsx frontend/src/api/reports.ts#submitPublicReport
 RPG-432 ui-internals frontend/src/pages/ReportPage.tsx useMutation@718caac0a9ad
-RPG-432 ui-internals frontend/src/router/history.ts localStorage@1ef1a017c8de
-RPG-432 ui-internals frontend/src/router/index.tsx @tackgnol/rpgtools-shared-auth/client#OBR_AUTH_DONE_PATH
-RPG-432 ui-internals frontend/src/router/layout.tsx frontend/src/privacy/privacySettings.ts#getPrivacySettings
 RPG-432 ui-upward frontend/src/components/obr/ObrLegacyTokenCleanup.tsx frontend/src/pages/CharacterPage.tsx#CharacterPage

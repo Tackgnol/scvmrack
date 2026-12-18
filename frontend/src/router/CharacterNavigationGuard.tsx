@@ -38,3 +38,8 @@ export function useCharacterNavigationGuard({
     return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
   }, [hasPendingEdits]);
 }
+
+export function CharacterNavigationGuard(options: CharacterNavigationGuardOptions) {
+    useCharacterNavigationGuard(options);
+    return null;
+}

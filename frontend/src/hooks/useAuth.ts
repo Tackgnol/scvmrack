@@ -7,13 +7,11 @@ import {
   type AuthSessionUser,
 } from "@/auth";
 import { trackEvent } from "@/analytics/googleAnalytics";
-import { appHistory } from "@/router/history";
-import { navigateToLoggedOut } from "@/router/navigation";
-import { getSessionExpiredSnapshot } from "@/auth/sessionOwner";
+import { useSessionNavigation } from "@/hooks/useSessionNavigation";
 import { clearLastAuthKind, setLastAuthKind } from "@/preferences/lastAuthKind";
 import { synchronizeOwnershipScope } from "@/auth/ownershipScope";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 
 // ============================================
 // Types
@@ -25,20 +23,6 @@ export interface AuthUser {
   emailVerified?: boolean;
   isAnonymous?: boolean | null;
 }
-
-const subscribeToHistory = (onStoreChange: () => void): (() => void) => {
-  return appHistory.subscribe(() => onStoreChange());
-};
-
-// Read the invite-route flag from appHistory, the SAME source the rest of the
-// app (auto-create gate, route components) reacts to — NOT window.location.
-// On an SPA hop appHistory.location updates immediately while window.location
-// lags a tick (TanStack flushes pushState later). Reading window.location here
-// left useAuth thinking we were still on /join during /join -> /character/new,
-// which suppressed the anonymous bootstrap and let guest auto-create fire
-// against a session that did not exist yet.
-const getInviteRouteSnapshot = (): boolean =>
-  (appHistory.location?.pathname ?? "/").startsWith("/join/");
 
 type UseAuthOptions = {
   bootstrapAnonymous?: boolean;
@@ -54,17 +38,8 @@ export function useAuth(options: UseAuthOptions = {}) {
     fetchSession: fetchSessionEnabled = true,
   } = options;
   const queryClient = useQueryClient();
-  const isInviteRoute = useSyncExternalStore(
-    subscribeToHistory,
-    getInviteRouteSnapshot,
-    () => false,
-  );
+  const { isInviteRoute, isSessionExpired, onSignedOut } = useSessionNavigation();
   const shouldBootstrapAnonymous = bootstrapAnonymous && !isInviteRoute;
-  const isSessionExpired = useSyncExternalStore(
-    subscribeToHistory,
-    getSessionExpiredSnapshot,
-    () => false,
-  );
 
   // Session query - validates cookie on load
   const sessionQuery = useQuery({
@@ -144,7 +119,7 @@ export function useAuth(options: UseAuthOptions = {}) {
       trackEvent("sign_out");
       clearLastAuthKind();
       queryClient.setQueryData(authKeys.session(), null);
-      void navigateToLoggedOut();
+      void onSignedOut();
     },
   });
 
