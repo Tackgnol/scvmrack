@@ -2,7 +2,7 @@
  * Everything one Class Version owns: its class row columns, translations under both
  * key schemes (`cc.<id>.*` for class text, `<table>.cc-<id>-<n>` for Class Items),
  * origins, abilities, ability modifiers and Class Item catalog rows. Every read,
- * write and delete of a version's rows goes through here; `lib/class-version.ts`
+ * write and delete of a version's rows goes through here; `repositories/class-version-mapper.ts`
  * decides what those rows hold.
  */
 
@@ -16,7 +16,7 @@ import {
   planVersionWrite,
   type VersionContent,
   type VersionRow,
-} from '../lib/class-version.js';
+} from './class-version-mapper.js';
 import { advisoryLock } from './advisory-lock.js';
 
 type Tx = Prisma.TransactionClient;
