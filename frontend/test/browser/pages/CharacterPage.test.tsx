@@ -53,6 +53,7 @@ vi.mock('@/components/molecules/feedback/ErrorFeedbackProvider', () => ({
 }));
 
 vi.mock('@/hooks/useEquipmentSections', () => ({
+  isEncumbranceExemptItem: () => false,
   isScrollItem: (item: { kind?: string }) => item.kind === 'scroll',
   isPetItem: (item: { kind?: string }) => item.kind === 'pet',
   isConsumableUseItem: (item: { kind?: string }) => item.kind === 'consumable',

@@ -1,24 +1,13 @@
-import { useCharacter } from '@/CharacterContext/CharacterContext.tsx';
 import { Paper, Typography, useMediaQuery } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { customStyles } from '@/theme/morkBorgTheme';
-import {
-  AnimatedNumber,
-  SummaryStatButton,
-  SummaryDetailPopper,
-  SummaryDetailContent,
-} from '@components/index';
-import { useSummaryMetrics } from '@/hooks/useSummaryMetrics';
-import { useSummaryDetailState } from '@/hooks/useSummaryDetailState';
+import AnimatedNumber from '@components/atoms/AnimatedNumber';
+import SummaryStatButton from '@components/atoms/SummaryStatButton/SummaryStatButton';
+import type { SummaryBarProps } from './SummaryBar.models';
 import { useValuePulse } from '@/hooks/useValuePulse';
 
-export default function SummaryBar() {
-  const { character } = useCharacter();
+export default function SummaryBar({ summaryMetrics, activeDetail, onPinToggle }: SummaryBarProps) {
   const { t } = useTranslation();
-
-  const summaryMetrics = useSummaryMetrics(character);
-  const summaryDetailState = useSummaryDetailState();
-  const unknownOriginLabel = t('modifiers.computed.unknownOrigin');
   const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const dodgeReacting = useValuePulse(summaryMetrics.toDodge, false, 280);
   const meleeReacting = useValuePulse(summaryMetrics.toHitMelee, false, 280);
@@ -41,10 +30,10 @@ export default function SummaryBar() {
         <SummaryStatButton
           key={stat.detail}
           label={stat.label}
-          isActive={summaryDetailState.activeDetail === stat.detail}
+          isActive={activeDetail === stat.detail}
           reacting={stat.reacting}
           prefersReducedMotion={prefersReducedMotion}
-          onPinToggle={(element) => summaryDetailState.togglePinnedDetail(stat.detail, element)}
+          onPinToggle={(element) => onPinToggle(stat.detail, element)}
         >
           <Typography variant="h3" color="primary">
             <AnimatedNumber
@@ -58,11 +47,11 @@ export default function SummaryBar() {
 
       <SummaryStatButton
         label={t('stats.encumbrance')}
-        isActive={summaryDetailState.activeDetail === 'encumbrance'}
+        isActive={activeDetail === 'encumbrance'}
         reacting={encumbranceReacting}
         prefersReducedMotion={prefersReducedMotion}
         onPinToggle={(element) =>
-          summaryDetailState.togglePinnedDetail('encumbrance', element)
+          onPinToggle('encumbrance', element)
         }
       >
         <Typography variant="h3" color="primary">
@@ -79,19 +68,6 @@ export default function SummaryBar() {
           />
         </Typography>
       </SummaryStatButton>
-
-      <SummaryDetailPopper
-        open={summaryDetailState.popperOpen}
-        anchorEl={summaryDetailState.anchorEl}
-        accentColor={summaryDetailState.popperAccent}
-        onClickAway={summaryDetailState.handleClickAway}
-      >
-        <SummaryDetailContent
-          activeDetail={summaryDetailState.activeDetail}
-          summaryMetrics={summaryMetrics}
-          unknownOriginLabel={unknownOriginLabel}
-        />
-      </SummaryDetailPopper>
     </Paper>
   );
 }
