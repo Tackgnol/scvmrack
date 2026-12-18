@@ -22,6 +22,39 @@ const pinned: ClassCatalogRow = {
   source: 'user', ownerName: 'Ada', languages: ['en'],
 };
 
+test('only active gear contributes modifiers, in armor, weapon, pet, ability and burden order', () => {
+  const bonus = { value: 1, source: 'Balance', statistic: 'agility' };
+  const malformed = [null, 3, ['bad modifier']];
+  const input = collectSheetInputs({
+    ...row,
+    classId: book.id,
+    abilities: [{ key: 'ability.grace' }],
+    equippedArmor: { key: 'armor.mail', modifiers: [...malformed, bonus] },
+    equippedWeapons: [{ name: 'Spear', modifiers: [...malformed, bonus] }],
+    equipment: [
+      { key: 'pets.hawk' },
+      { name: 'Spare spear', modifiers: [bonus] },
+      ...Array.from({ length: 6 }, () => ({ name: 'Rope' })),
+    ],
+    storage: [{ key: 'pets.hawk' }],
+  });
+  const translations = new Map<string, string>();
+  const prepared = assembleSheet(input, 'en', {
+    cls: book, translations, weapons: [], armors: [], equips: [], abilityTables: [],
+    pets: [{ key: 'pets.hawk', hp: 2, tags: [], actionDie: [], buff: [...malformed, bonus] }],
+    abilityModifiers: [{ classId: book.id, abilityKey: 'ability.grace', ...bonus, exclude: ['defence'] }],
+  });
+  const sheet = localizeSheet(prepared, translations, []);
+  assert.equal(sheet.encumbrance, 9);
+  assert.equal(sheet.maxEncumbrance, 8);
+  assert.deepEqual(sheet.computedModifiers.map(m => m.originKey), [
+    'armor.mail', 'custom.weapon', 'pet.pets.hawk', 'class_ability.ability.grace',
+    'system.encumbrance.over_capacity',
+  ]);
+  // The ability excludes defence. Three active +1 bonuses and the -2 penalty remain.
+  assert.equal(sheet.drToDodge, 11);
+});
+
 for (const locale of ['en', 'pl'] as const) {
   test('pure assembly uses the supplied class version and text in ' + locale, () => {
     const translations = new Map([
