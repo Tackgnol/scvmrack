@@ -1,4 +1,4 @@
-import { CharacterNavigationGuard } from "@/router/CharacterNavigationGuard";
+import { CharacterNavigationGuard } from "@/components/molecules/character/CharacterNavigationGuard";
 import { SessionRouteProvider } from "@/router/SessionRouteProvider";
 import { CharacterProvider } from "@/CharacterContext/CharacterContext";
 import { ErrorFeedbackProvider } from "@/components/molecules/feedback/ErrorFeedbackProvider";
