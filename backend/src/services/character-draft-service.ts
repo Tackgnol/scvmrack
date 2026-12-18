@@ -4,12 +4,11 @@ import { hydrateCharacterRow } from './get-character-full.js';
 import type { DraftPreview } from '../schemas/draft.js';
 import type { AbilityStat } from '../lib/ability-modifier-values.js';
 import type { DraftSection, SectionSeeds } from '../lib/draft-section-values.js';
+import { randomSectionSeeds, randomSeed } from '../adapters/seed-source.js';
 import {
   type CharacterDraft,
   type ClasslessStatOption,
   normalizeDropLowestAbilities,
-  randomSectionSeeds,
-  randomSeed,
   seededRollerFor,
 } from '../lib/draft-seeds.js';
 import { characterRepository } from '../repositories/character-repository.js';

@@ -3,7 +3,8 @@ import { test } from 'node:test';
 
 import type { Roller } from '@tackgnol/rpg-tools-roller';
 import type { DraftSection } from '../../src/lib/draft-section-values.js';
-import { randomSectionSeeds, seededRollerFor, type RollerFor } from '../../src/lib/draft-seeds.js';
+import { randomSectionSeeds } from '../../src/adapters/seed-source.js';
+import { seededRollerFor, type RollerFor } from '../../src/lib/draft-seeds.js';
 import {
   rollCharacter,
   rollQuickCharacter,

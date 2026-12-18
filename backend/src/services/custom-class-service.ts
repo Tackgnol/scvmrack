@@ -14,7 +14,8 @@ import {
   type ClassDraft,
 } from '../lib/class-draft.js';
 import { type SupportedLocale } from '../config/locales.js';
-import { randomSectionSeeds, seededRollerFor } from '../lib/draft-seeds.js';
+import { randomSectionSeeds } from '../adapters/seed-source.js';
+import { seededRollerFor } from '../lib/draft-seeds.js';
 import { rollCharacter } from '../lib/generate-character.js';
 import { hydrateCharacterRow } from './get-character-full.js';
 import type { DraftPreview } from '../schemas/draft.js';
