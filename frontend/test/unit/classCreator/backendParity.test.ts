@@ -6,11 +6,14 @@ import { LIMIT_LIST, LIMIT_NAME, LIMIT_TEXT } from '@/components/organisms/class
 import { DIE_FACES } from '@/utils/rollDie';
 
 // The creator mirrors the server's draft limits so it can warn as the GM types; the server enforces them.
-const backendDraft = readFileSync(resolve(__dirname, '../../../../backend/src/lib/class-draft.ts'), 'utf8');
+const backendDraft = readFileSync(
+  resolve(__dirname, '../../../../backend/src/lib/class-draft-values.ts'),
+  'utf8',
+);
 const backendValue = (name: string) => {
   const match = new RegExp(`export const ${name} = ([^;]+?)(?: as const)?;`).exec(backendDraft);
   if (!match) {
-    throw new Error(`${name} not found in backend/src/lib/class-draft.ts`);
+    throw new Error(`${name} not found in backend/src/lib/class-draft-values.ts`);
   }
   return JSON.parse(match[1]) as unknown;
 };
