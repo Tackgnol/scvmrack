@@ -1,4 +1,3 @@
-import type { Prisma } from '@prisma/client';
 import type { Roller } from '@tackgnol/rpg-tools-roller';
 import {
   rollCharacter,
@@ -11,7 +10,10 @@ import {
   type CharacterDraft,
   type RollerFor,
 } from '../lib/draft-seeds.js';
-import { characterCreateInput } from '../repositories/character-repository.js';
+import {
+  characterCreateInput,
+  type CharacterCreateData,
+} from '../repositories/character-repository.js';
 import { rollInputsRepository } from '../repositories/roll-inputs-repository.js';
 import { sanitizeString } from '../utils.js';
 
@@ -29,7 +31,7 @@ export async function randomCharacterCreateData(
   classId: number | null,
   roller: Roller,
   userId?: string,
-): Promise<Prisma.CharacterUncheckedCreateInput> {
+): Promise<CharacterCreateData> {
   const data = await rollQuickCharacter(await rollInputsRepository.load(classId), roller);
   return characterCreateInput(data, userId);
 }
@@ -38,7 +40,7 @@ export async function randomCharacterCreateData(
 export async function characterCreateDataFromDraft(
   draft: CharacterDraft,
   userId: string,
-): Promise<Prisma.CharacterUncheckedCreateInput> {
+): Promise<CharacterCreateData> {
   const data = await rollCharacterData(
     draft.classless ? null : draft.classId,
     seededRollerFor(draft.seeds),

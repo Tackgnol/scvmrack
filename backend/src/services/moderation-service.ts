@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { ModerationReportReason, ModerationReportStatus } from '@prisma/client';
 import { apiError, notFound } from '../errors.js';
 import { isReportable, REMOVAL_MARKER } from '../lib/class-model.js';
 import { blankedContent } from '../lib/class-version.js';
+import type { ModerationReportReason, ModerationReportStatus } from '../lib/moderation-enum-values.js';
 import {
   ANONYMOUS_REASON,
   DECIDED_STATUSES,

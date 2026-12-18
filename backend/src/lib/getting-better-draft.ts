@@ -8,8 +8,8 @@ import {
   normalizeSubmittedClassAbility,
 } from './getting-better-class-ability.js';
 import { hasValidImprovementSnapshotHash } from './getting-better-snapshot.js';
+import { ABILITY_STATS } from './ability-modifier-values.js';
 import {
-  ABILITY_STATS,
   GettingBetterRuleError,
   type AppliedImprovement,
   type AppliedImprovementCharacter,

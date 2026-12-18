@@ -1,10 +1,6 @@
 import { issueKeys } from './stable-keys.js';
-import type {
-  AbilityModifierDraft,
-  ClassItemDraft,
-  ClassItemType,
-  Localized,
-} from './class-draft.js';
+import type { ClassItemType } from './class-draft-values.js';
+import type { AbilityModifierDraft, ClassItemDraft, Localized } from './class-draft.js';
 import { blankClassItem } from './class-draft.js';
 
 /** The catalog table each Class Item type lives in, and its key prefix. */

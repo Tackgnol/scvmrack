@@ -1,4 +1,4 @@
-import type { ModerationReportReason } from '@prisma/client';
+import type { ModerationReportReason } from '../lib/moderation-enum-values.js';
 import type { ReportMeasure } from '../lib/moderation-model.js';
 import { createMailService, type MailLogger } from './mail-service.js';
 import type { MailLocale, ReportDecisionInput } from './mail-templates.js';

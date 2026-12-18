@@ -23,12 +23,8 @@ import {
 import { SUPPORTED_LOCALES } from '../config/locales.js';
 import { ABILITY_STATS } from '../lib/ability-modifier-values.js';
 import { CLASS_ITEM_KEY } from '../lib/class-items.js';
-import {
-  CLASS_STATUSES,
-  CLASS_VISIBILITIES,
-  customClassKeyPattern,
-  GETTING_BETTER_RULES,
-} from '../lib/class-model.js';
+import { CLASS_STATUSES, CLASS_VISIBILITIES, GETTING_BETTER_RULES } from '../lib/class-enum-values.js';
+import { customClassKeyPattern } from '../lib/class-model.js';
 import { IdSchema, NullableIdSchema } from './character.js';
 import { DraftPreviewSchema } from './draft.js';
 

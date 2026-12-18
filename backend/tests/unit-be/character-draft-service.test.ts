@@ -137,7 +137,9 @@ mock.module('../../src/services/party-class-pool-service.js', {
 });
 
 const { createCharacterDraftService } = await import('../../src/services/character-draft-service.js');
-const { DRAFT_SECTIONS, SEED_PATTERN, randomSectionSeeds } = await import('../../src/lib/draft-seeds.js');
+const { DRAFT_SECTIONS } = await import('../../src/lib/draft-section-values.js');
+const { randomSectionSeeds } = await import('../../src/adapters/seed-source.js');
+const { SEED_PATTERN } = await import('../../src/lib/draft-seeds.js');
 
 const log = { error: () => {} };
 const session = { user: { id: 'user-1' } };

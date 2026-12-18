@@ -1,6 +1,6 @@
 import prisma from '../lib/prisma.js';
 import { usableByWhere } from '../lib/class-model.js';
-import type { GettingBetterRule } from '../lib/getting-better-types.js';
+import type { GettingBetterRule } from '../lib/class-enum-values.js';
 import type { ClassVersionRef } from '../lib/class-model.js';
 
 /** One version of a class as stored, with its text still as translation keys. */

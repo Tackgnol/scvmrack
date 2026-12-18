@@ -3,12 +3,12 @@ import {
   assertRollValue,
   rollValue,
 } from './getting-better-roll-value.js';
+import type { GettingBetterRule } from './class-enum-values.js';
 import {
   GettingBetterRuleError,
   type ClassAbilityDraft,
   type GettingBetterCatalog,
   type GettingBetterRoller,
-  type GettingBetterRule,
   type ImprovementCharacterSnapshot,
   type RollValue,
   type SpecialtyChoice,

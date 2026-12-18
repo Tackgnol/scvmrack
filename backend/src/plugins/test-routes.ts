@@ -1,8 +1,8 @@
 import fp from 'fastify-plugin';
 import type { FastifyInstance } from 'fastify';
-import prisma from '../lib/prisma.js';
 import { apiError, badRequest, sendApiError } from '../errors.js';
 import { characterRepository } from '../repositories/character-repository.js';
+import { testFixtureRepository } from '../repositories/test-fixture-repository.js';
 import { randomCharacterCreateData } from '../services/character-generation.js';
 import { pickPoolClass } from '../services/character-class-choice.js';
 import { resolvePartyClassPool } from '../services/party-class-pool-service.js';
@@ -65,13 +65,9 @@ export default fp(async function testRoutesPlugin(fastify: FastifyInstance) {
     }
 
     if (name || email) {
-      await prisma.user.update({
-        where: { id: userId },
-        data: {
-          ...(name ? { name } : {}),
-          ...(email ? { email } : {}),
-          isAnonymous: false,
-        },
+      await testFixtureRepository.nameUser(userId, {
+        ...(name ? { name } : {}),
+        ...(email ? { email } : {}),
       });
     }
 
@@ -106,13 +102,7 @@ export default fp(async function testRoutesPlugin(fastify: FastifyInstance) {
       );
     }
 
-    await prisma.character.update({
-      where: { id: characterId },
-      data: {
-        userId,
-        ...(name ? { name: name.slice(0, 255) } : {}),
-      },
-    });
+    await testFixtureRepository.assignCharacter(characterId, userId, name);
 
     return reply.status(201).send({ id: characterId });
   });

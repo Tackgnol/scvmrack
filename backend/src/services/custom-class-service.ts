@@ -14,7 +14,8 @@ import {
   type ClassDraft,
 } from '../lib/class-draft.js';
 import { type SupportedLocale } from '../config/locales.js';
-import { randomSectionSeeds, seededRollerFor } from '../lib/draft-seeds.js';
+import { randomSectionSeeds } from '../adapters/seed-source.js';
+import { seededRollerFor } from '../lib/draft-seeds.js';
 import { rollCharacter } from '../lib/generate-character.js';
 import { hydrateCharacterRow } from './get-character-full.js';
 import type { DraftPreview } from '../schemas/draft.js';
@@ -36,7 +37,8 @@ import {
   type ServiceResult,
 } from './result.js';
 import { gmUserId, sessionUserId, type AppSession } from './session.js';
-import { isReportable, mayRead, type ClassVisibility } from '../lib/class-model.js';
+import type { ClassVisibility } from '../lib/class-enum-values.js';
+import { isReportable, mayRead } from '../lib/class-model.js';
 
 const NAME_CONSTRAINT = 'classes_name_per_owner';
 const NEW_DRAFT_LIMIT = 3;

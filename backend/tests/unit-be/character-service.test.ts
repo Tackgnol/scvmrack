@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, mock, test } from 'node:test';
-import { randomSectionSeeds } from '../../src/lib/draft-seeds.js';
+import { randomSectionSeeds } from '../../src/adapters/seed-source.js';
 
 const VALID_ID = '11111111-1111-4111-8111-111111111111';
 const PARTY_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';

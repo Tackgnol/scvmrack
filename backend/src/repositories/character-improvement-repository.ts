@@ -1,8 +1,13 @@
 import { Prisma } from '@prisma/client';
+
+import type { CharacterUpdateData } from './character-repository.js';
+
+/** A JSON column's value in the shape a write accepts. */
+export type JsonWrite = Prisma.InputJsonValue;
 import prisma from '../lib/prisma.js';
 import type { AbilityGrants } from '../lib/class-grants.js';
 import type { AbilityOrder } from '../lib/ability-order.js';
-import type { GettingBetterRule } from '../lib/getting-better-types.js';
+import type { GettingBetterRule } from '../lib/class-enum-values.js';
 import { advisoryLock } from './advisory-lock.js';
 import { characterVersionGuard } from './character-tx.js';
 
@@ -61,7 +66,7 @@ export type ApplyImprovementInput = {
   improvementId: string;
   expectedUpdatedAt: Date;
   requiredObrBinding?: { roomId: string; playerId: string };
-  characterData: Prisma.CharacterUpdateInput;
+  characterData: CharacterUpdateData;
   applied: Prisma.InputJsonValue;
 };
 
