@@ -1,5 +1,5 @@
 import type { FromSchema } from 'json-schema-to-ts';
-import { MODIFIER_CONTEXTS } from '../lib/ability-modifiers.js';
+import { MODIFIER_CONTEXTS } from '../lib/ability-modifier-values.js';
 import {
   WEAPON_DICE,
   SILVER_DICE,
@@ -19,9 +19,9 @@ import {
   TABLE_DICE,
   WEAPON_AMMO,
   WEAPON_REACHES,
-} from '../lib/class-draft.js';
+} from '../lib/class-draft-values.js';
 import { SUPPORTED_LOCALES } from '../config/locales.js';
-import { ABILITY_STATS } from '../lib/ability-modifiers.js';
+import { ABILITY_STATS } from '../lib/ability-modifier-values.js';
 import { CLASS_ITEM_KEY } from '../lib/class-items.js';
 import {
   CLASS_STATUSES,

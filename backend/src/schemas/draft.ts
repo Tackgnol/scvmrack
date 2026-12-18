@@ -1,4 +1,5 @@
-import { ABILITY_STATS, DRAFT_SECTIONS } from '../lib/draft-seeds.js';
+import { ABILITY_STATS } from '../lib/ability-modifier-values.js';
+import { DRAFT_SECTIONS } from '../lib/draft-section-values.js';
 import { CharacterSchema, NullableIdSchema, type SheetOf } from './character.js';
 
 const SeedSchema = { type: 'string', pattern: '^[0-9a-f]{64}$' } as const;

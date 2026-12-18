@@ -1,24 +1,4 @@
-export const ABILITY_STATS = [
-  'strength',
-  'agility',
-  'presence',
-  'toughness',
-] as const;
-
-export type AbilityStat = (typeof ABILITY_STATS)[number];
-
-/** Roll contexts a modifier's `exclude` list can name. */
-export const MODIFIER_CONTEXTS = [
-  'melee',
-  'ranged',
-  'defence',
-  'cast',
-  'ability',
-  'test',
-  'heal',
-  'buff',
-  'item',
-] as const;
+export { ABILITY_STATS, MODIFIER_CONTEXTS, type AbilityStat } from './ability-modifier-values.js';
 
 export function statToModifier(stat: number): number {
   if (stat <= 4) {

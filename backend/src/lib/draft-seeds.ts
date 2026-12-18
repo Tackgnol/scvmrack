@@ -15,20 +15,9 @@ import { ABILITY_STATS, type AbilityStat } from './ability-modifiers.js';
 
 export { ABILITY_STATS, type AbilityStat } from './ability-modifiers.js';
 
-// These const assertions preserve the literal enums used by schemas/draft.ts.
-export const DRAFT_SECTIONS = [
-  'name',
-  'stats',
-  'omens',
-  'silver',
-  'origin',
-  'abilities',
-  'gear',
-  'personality',
-] as const;
+import { DRAFT_SECTIONS, type DraftSection, type SectionSeeds } from './draft-section-values.js';
 
-export type DraftSection = (typeof DRAFT_SECTIONS)[number];
-export type SectionSeeds = Record<DraftSection, string>;
+export { DRAFT_SECTIONS, type DraftSection, type SectionSeeds } from './draft-section-values.js';
 export type RollerFor = (section: DraftSection) => Roller;
 
 export interface ClasslessStatOption {
