@@ -61,21 +61,11 @@ vi.mock('@/CharacterContext/CharacterContext', () => ({
 
 vi.mock('@/router/history', () => ({
   appHistory: {
-    location: { pathname: '/characters' },
+    location: { pathname: '/characters', search: '', hash: '' },
     subscribe: () => () => {},
     push: vi.fn().mockResolvedValue({ type: 'PUSHED' }),
     flush: vi.fn(),
   },
-}));
-
-vi.mock('@/router/navigation', () => ({
-  buildHomeCallbackUrl: vi.fn((characterId: string | null) =>
-    characterId ? `/character/${characterId}` : '/character/new'
-  ),
-  navigateToSessionExpired: vi.fn(),
-  hasCurrentSearchParam: () => false,
-  LOGGED_OUT_QUERY_PARAM: 'logged-out',
-  SESSION_EXPIRED_QUERY_PARAM: 'expired',
 }));
 
 describe('CharactersListPage', () => {
