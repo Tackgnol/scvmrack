@@ -1,3 +1,4 @@
+import type { SupportedLocale } from '../config/locales.js';
 import { catalogRepository } from '../repositories/catalog-repository.js';
 import { authoredLanguage, classTextLookup, selectClassTexts, type ClassText } from '../lib/class-translations.js';
 
@@ -22,8 +23,8 @@ export async function findTranslationsWithAuthoredFallback(
   return translations;
 }
 
-export async function translatedClassTexts(locale: string, classes: readonly ClassText[]) {
-  const { keys, locales } = classTextLookup(locale, classes);
-  const rows = await catalogRepository.findTranslationsMultiLocale(keys, locales);
-  return selectClassTexts(locale, classes, rows);
+export async function translatedClassTexts(locale: SupportedLocale, classes: readonly ClassText[]) {
+  const plan = classTextLookup(locale, classes);
+  const rows = await catalogRepository.findTranslationsMultiLocale(plan.keys, plan.locales);
+  return selectClassTexts(plan, rows);
 }

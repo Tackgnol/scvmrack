@@ -262,7 +262,7 @@ export function createCustomClassService(log: ServiceLogger) {
   return {
     async listMine(input: {
       session: AppSession;
-      locale: string;
+      locale: SupportedLocale;
     }): Promise<ServiceResult<OwnClassSummary[]>> {
       const ownerUserId = gmUserId(input.session);
       if (!ownerUserId) {
