@@ -3,7 +3,7 @@ import {
   CUSTOM_CLASS_DAILY_PUBLISH_LIMIT,
   CUSTOM_CLASS_MAX_PER_GM,
 } from '../lib/class-limits.js';
-import { catalogGrantProblems, catalogGrants, replaceableVersions } from '../lib/class-save.js';
+import { catalogItemReferenceProblems, abilityCatalogReferences, replaceableVersions } from '../lib/class-save.js';
 import { DAY_MS } from '../lib/time.js';
 import { translatedClassTexts } from './class-translations.js';
 import { classAttribution } from '../lib/class-attribution.js';
@@ -97,15 +97,15 @@ const staleDraft = () =>
   );
 
 async function saveProblems(draft: ClassDraft): Promise<string[]> {
-  return [...classDraftProblems(draft), ...(await checkCatalogGrants(draft))];
+  return [...classDraftProblems(draft), ...(await checkAbilityCatalogReferences(draft))];
 }
 
-async function checkCatalogGrants(draft: ClassDraft): Promise<string[]> {
-  const grants = catalogGrants(draft);
-  const keys = [...new Set(grants.map((grant) => grant.key))];
+async function checkAbilityCatalogReferences(draft: ClassDraft): Promise<string[]> {
+  const references = abilityCatalogReferences(draft);
+  const keys = [...new Set(references.map(({ key }) => key))];
   const found = await catalogRepository.findSharedItemsByKeys(keys);
   const types = new Map(found.map((item) => [item.key, item.itemType]));
-  return catalogGrantProblems(draft, grants, types);
+  return catalogItemReferenceProblems(draft, references, types);
 }
 
 /**
@@ -264,7 +264,7 @@ export function createCustomClassService(log: ServiceLogger) {
   return {
     async listMine(input: {
       session: AppSession;
-      locale: string;
+      locale: SupportedLocale;
     }): Promise<ServiceResult<OwnClassSummary[]>> {
       const ownerUserId = gmUserId(input.session);
       if (!ownerUserId) {
@@ -576,7 +576,7 @@ export function createCustomClassService(log: ServiceLogger) {
         return fail(unauthorized());
       }
       try {
-        const problems = await checkCatalogGrants(input.draft);
+        const problems = await checkAbilityCatalogReferences(input.draft);
         if (problems.length > 0) {
           return fail(draftInvalid(problems));
         }

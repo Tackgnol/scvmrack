@@ -1,3 +1,4 @@
+import type { SupportedLocale } from '../config/locales.js';
 import { OSRandomEngine, Roller } from '@tackgnol/rpg-tools-roller';
 import { translatedClassTexts } from './class-translations.js';
 import { hydrateCharacterRow } from './get-character-full.js';
@@ -197,7 +198,7 @@ export function createCharacterDraftService(log: ServiceLogger) {
     },
 
     async listClasses(input: {
-      locale: string;
+      locale: SupportedLocale;
       inviteToken?: string | null;
       obrRoomId?: string | null;
     }): Promise<ServiceResult<ClassList>> {
