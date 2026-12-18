@@ -36,3 +36,29 @@ export const WEAPON_AMMO = ['none', 'counted', 'endless'] as const;
 export const GEAR_KINDS = ['consumable', 'wearable', 'carried'] as const;
 export const GEAR_EFFECTS = ['text', 'damage', 'die'] as const;
 export const PET_ACTIONS = ['attack', 'buff'] as const;
+
+/** The catalog table each Class Item type lives in, and its key prefix. */
+export const ITEM_TABLES = {
+  weapon: { table: 'weapon', prefix: 'weapons.' },
+  armor: { table: 'armor', prefix: 'armor.' },
+  gear: { table: 'equipment', prefix: 'equipment.' },
+  pet: { table: 'pet', prefix: 'pets.' },
+} as const satisfies Record<ClassItemType, { table: string; prefix: string }>;
+
+/**
+ * A saved Class Item key, `<table prefix>cc-<classId>-<n>`; capture groups are prefix, class id, n.
+ * Written out rather than built from `ITEM_TABLES`: a call or property access anywhere in this
+ * module would stop the schema layer being allowed to read it. `class-items.test.ts` pins the two.
+ */
+export const CLASS_ITEM_KEY = '(weapons|armor|equipment|pets)\\.cc-([0-9]{1,9})-([0-9]{1,9})';
+
+/** Prefix of every translation key a Custom Class owns (`cc.<classId>.…`); Book keys never use it. */
+export const CUSTOM_CLASS_KEY_PREFIX = 'cc.';
+
+/**
+ * JSON-schema patterns for a Custom Class's numbered keys, e.g. `cc.12.origin.3`.
+ * Written out rather than built, so the schema layer needs no call at module load.
+ * `custom-class-keys.test.ts` pins both against real keys.
+ */
+export const CUSTOM_CLASS_ORIGIN_KEY_PATTERN = '^cc\\.[0-9]{1,9}\\.origin\\.[0-9]{1,9}$';
+export const CUSTOM_CLASS_ABILITY_KEY_PATTERN = '^cc\\.[0-9]{1,9}\\.ability\\.[0-9]{1,9}$';

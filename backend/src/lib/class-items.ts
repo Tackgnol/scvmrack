@@ -1,15 +1,7 @@
 import { issueKeys } from './stable-keys.js';
-import type { ClassItemType } from './class-draft-values.js';
+import { CLASS_ITEM_KEY, ITEM_TABLES, type ClassItemType } from './class-draft-values.js';
 import type { AbilityModifierDraft, ClassItemDraft, Localized } from './class-draft.js';
 import { blankClassItem } from './class-draft.js';
-
-/** The catalog table each Class Item type lives in, and its key prefix. */
-const ITEM_TABLES = {
-  weapon: { table: 'weapon', prefix: 'weapons.' },
-  armor: { table: 'armor', prefix: 'armor.' },
-  gear: { table: 'equipment', prefix: 'equipment.' },
-  pet: { table: 'pet', prefix: 'pets.' },
-} as const satisfies Record<ClassItemType, { table: string; prefix: string }>;
 
 function ammoTypeForWeapon(
   ranged: boolean,
@@ -49,10 +41,6 @@ function gearEffectDice(
   return {};
 }
 
-/** A saved Class Item key, `<table prefix>cc-<classId>-<n>`; capture groups are prefix, class id, n. */
-export const CLASS_ITEM_KEY = `(${Object.values(ITEM_TABLES)
-  .map((t) => t.prefix.slice(0, -1))
-  .join('|')})\\.cc-([0-9]{1,9})-([0-9]{1,9})`;
 const KEY = new RegExp(`^${CLASS_ITEM_KEY}$`);
 const TIER_DIE: Record<number, number> = { 1: 2, 2: 4, 3: 6 };
 const TIER_TAG: Record<number, string> = {
