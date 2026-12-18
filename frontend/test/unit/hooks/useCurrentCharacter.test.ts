@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from 'react';
 import { CharacterProvider, useCharacter } from '@/CharacterContext/CharacterContext';
-import { CharacterNavigationGuard } from '@/router/CharacterNavigationGuard';
+import { CharacterNavigationGuard } from '@/components/molecules/character/CharacterNavigationGuard';
 import { SessionRouteProvider } from '@/router/SessionRouteProvider';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
