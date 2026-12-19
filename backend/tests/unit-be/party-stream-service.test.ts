@@ -24,6 +24,10 @@ const spy =
     throw new Error(`${name} must not be reached while opening a stream`);
   };
 
+// Other party operations import repositories that initialize Prisma at module load.
+// Stream tests allow only the party repository calls below.
+mock.module('../../src/lib/prisma.js', { defaultExport: {} });
+
 mock.module('../../src/repositories/party-repository.js', {
   namedExports: {
     partyRepository: {
