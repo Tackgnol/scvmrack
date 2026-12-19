@@ -6,29 +6,12 @@
  * one section's seed re-rolls exactly that section while every cross-section
  * derivation (Presence -> gear quantities, Toughness -> HP) recomputes naturally.
  */
-import { randomBytes } from 'node:crypto';
 import { Roller } from '@tackgnol/rpg-tools-roller';
 // Deliberate prod import: the test-utils subpath is where the package exports
 // its deterministic seedable engine, which this feature is built on.
 import { ChaCha20Engine } from '@tackgnol/rpg-tools-roller/test-utils';
-import { ABILITY_STATS, type AbilityStat } from './ability-modifiers.js';
-
-export { ABILITY_STATS, type AbilityStat } from './ability-modifiers.js';
-
-// These const assertions preserve the literal enums used by schemas/draft.ts.
-export const DRAFT_SECTIONS = [
-  'name',
-  'stats',
-  'omens',
-  'silver',
-  'origin',
-  'abilities',
-  'gear',
-  'personality',
-] as const;
-
-export type DraftSection = (typeof DRAFT_SECTIONS)[number];
-export type SectionSeeds = Record<DraftSection, string>;
+import { ABILITY_STATS, type AbilityStat } from './ability-modifier-values.js';
+import { DRAFT_SECTIONS, type DraftSection, type SectionSeeds } from './draft-section-values.js';
 export type RollerFor = (section: DraftSection) => Roller;
 
 export interface ClasslessStatOption {
@@ -49,16 +32,6 @@ export interface CharacterDraft {
 
 /** Validates a 32-byte seed: 64 lowercase hex characters. */
 export const SEED_PATTERN = /^[0-9a-f]{64}$/;
-
-export function randomSeed(): string {
-  return randomBytes(32).toString('hex');
-}
-
-export function randomSectionSeeds(): SectionSeeds {
-  return Object.fromEntries(
-    DRAFT_SECTIONS.map((section) => [section, randomSeed()])
-  ) as SectionSeeds;
-}
 
 export function isSectionSeeds(value: unknown): value is SectionSeeds {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {

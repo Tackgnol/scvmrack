@@ -1,6 +1,6 @@
 import { ReportClassReference } from '@/components/molecules/report/ReportClassReference/ReportClassReference';
 import { useClassReference } from "@/features/classes/useClassQueries";
-import { REPORT_REASONS, type ReportReason } from "@/api/reports";
+import { REPORT_REASONS, type ReportReason } from "@/utils/reportReasons";
 import { getApiLocale } from "@/hooks/utils";
 import { APPEAL_ADDRESS } from "@/legal/contact";
 import { CardAction } from "@/theme/gmCardAction.styles";

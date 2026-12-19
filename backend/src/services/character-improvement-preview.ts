@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import type { Prisma } from '@prisma/client';
 import { Roller, OSRandomEngine } from '@tackgnol/rpg-tools-roller';
 import {
   buildImprovementSnapshot,
@@ -16,7 +15,7 @@ import {
   type SpecialtySlot,
 } from '../lib/getting-better.js';
 import { stableStringify } from '../lib/stable-json.js';
-import { findTranslationsWithAuthoredFallback } from '../lib/class-translations.js';
+import { findTranslationsWithAuthoredFallback } from './class-translations.js';
 import { byClassOrder } from '../lib/ability-order.js';
 import {
   characterImprovementRepository,
@@ -25,6 +24,7 @@ import {
   type ScrollCatalogRow,
   type ClassAbilityRow,
   type ClassGettingBetterRow,
+  type JsonWrite,
 } from '../repositories/character-improvement-repository.js';
 import { catalogRepository } from '../repositories/catalog-repository.js';
 
@@ -139,7 +139,7 @@ export async function upgradeActiveDraft(
   const saved = await characterImprovementRepository.updateRolledDraft(
     row.characterId,
     row.id,
-    upgraded as Prisma.InputJsonValue,
+    upgraded as JsonWrite,
     row.snapshotHash
   );
   return saved ?? { ...row, rolledDraft: upgraded };

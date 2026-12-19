@@ -24,7 +24,7 @@ import { createPartyClassPoolService } from '../../services/party-class-pool-ser
 import { createPartyService } from '../../services/party-service.js';
 import type { PartyEvent } from '../../plugins/party-bus.js';
 import partyEnemies from './enemies.js';
-import { limitMax } from '../../lib/rate-limits.js';
+import { limitMax } from '../../http/rate-limits.js';
 
 function encodeSse(event: PartyEvent): string {
   return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
@@ -334,7 +334,7 @@ const parties: FastifyPluginAsync = async (fastify): Promise<void> => {
       },
     },
     async (request, reply) => {
-      const result = await partyService(request).getParty({
+      const result = await partyService(request).openStream({
         session: request.appSession,
         id: request.params.id,
       });
@@ -342,6 +342,7 @@ const parties: FastifyPluginAsync = async (fastify): Promise<void> => {
       if (!result.ok) {
         return sendServiceError(reply, request, result.error);
       }
+      const { characterIds, presenceCharacterId } = result.value;
 
       reply.hijack();
       reply.raw.writeHead(200, {
@@ -385,19 +386,16 @@ const parties: FastifyPluginAsync = async (fastify): Promise<void> => {
           type: 'party.presenceSnapshot',
           presence: fastify.partyBus.presenceSnapshot(
             request.params.id,
-            result.value.members.map((member) => member.characterId)
+            characterIds
           ),
         })
       );
 
-      if (result.value.role === 'member') {
-        const ownedMember = result.value.members.find((member) => member.owned);
-        if (ownedMember) {
-          unregisterPresence = fastify.partyBus.connectPresence(
-            request.params.id,
-            ownedMember.characterId
-          );
-        }
+      if (presenceCharacterId !== null) {
+        unregisterPresence = fastify.partyBus.connectPresence(
+          request.params.id,
+          presenceCharacterId
+        );
       }
 
       heartbeat = setInterval(() => {

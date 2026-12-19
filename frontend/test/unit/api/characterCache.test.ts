@@ -2,11 +2,14 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { $api, type ApiLocale } from '@/api';
 import {
+  registerCharacterEditor,
   cancelCharacterFetches,
   characterDetailKey,
   characterRosterKey,
+  clearStalePartyMembership,
   dropCharacter,
   markCharacterListsStale,
+  markCharacterRemoteUpdate,
   markCharacterStale,
   ownedCharactersKey,
   readCharacter,
@@ -280,6 +283,51 @@ describe('character cache', () => {
       expect(isStale(queryClient, detailRequestKey('char-2', 'pl'))).toBe(false);
       expect(isStale(queryClient, ownedCharactersKey)).toBe(false);
       expect(isStale(queryClient, listRequestKey('en'))).toBe(false);
+    });
+  });
+
+  describe('markCharacterRemoteUpdate', () => {
+    it('refetches idle views immediately, but marks stale-on-next-read while an editor holds pending edits', () => {
+      const queryClient = filledCache();
+      const refetchEn = watchRefetches(queryClient, detailRequestKey('char-1', 'en'));
+      const refetchPl = watchRefetches(queryClient, detailRequestKey('char-1', 'pl'));
+
+      const release = registerCharacterEditor(queryClient, (id) => id === 'char-1');
+      const otherCache = filledCache();
+      const otherSheet = watchRefetches(otherCache, detailRequestKey('char-1', 'en'));
+      markCharacterRemoteUpdate(otherCache, 'char-1');
+      expect(otherSheet).toHaveBeenCalledTimes(1);
+
+      markCharacterRemoteUpdate(queryClient, 'char-1');
+
+      expect(refetchEn).not.toHaveBeenCalled();
+      expect(refetchPl).not.toHaveBeenCalled();
+      expect(isStale(queryClient, detailRequestKey('char-1', 'en'))).toBe(true);
+      expect(isStale(queryClient, detailRequestKey('char-1', 'pl'))).toBe(true);
+
+      release();
+      markCharacterRemoteUpdate(queryClient, 'char-1');
+
+      expect(refetchEn).toHaveBeenCalledTimes(1);
+      expect(refetchPl).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('clearStalePartyMembership', () => {
+    it('clears only the matching partyId across every cached locale without refetching', () => {
+      const queryClient = new QueryClient();
+      writeCharacter(queryClient, 'char-1', 'en', { id: 'char-1', partyId: 'party-old' } as never);
+      writeCharacter(queryClient, 'char-1', 'pl', { id: 'char-1', partyId: 'party-old' } as never);
+      writeCharacter(queryClient, 'char-2', 'en', { id: 'char-2', partyId: 'party-other' } as never);
+      const refetchEn = watchRefetches(queryClient, detailRequestKey('char-1', 'en'));
+
+      clearStalePartyMembership(queryClient, 'char-1', 'party-old');
+      clearStalePartyMembership(queryClient, 'char-2', 'party-old');
+
+      expect(readCharacter(queryClient, 'char-1', 'en')?.partyId).toBeNull();
+      expect(readCharacter(queryClient, 'char-1', 'pl')?.partyId).toBeNull();
+      expect(readCharacter(queryClient, 'char-2', 'en')?.partyId).toBe('party-other');
+      expect(refetchEn).not.toHaveBeenCalled();
     });
   });
 });

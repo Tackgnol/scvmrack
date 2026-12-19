@@ -161,7 +161,7 @@ function resetState(): void {
   publishedEvents.length = 0;
 }
 
-mock.module('../../src/lib/class-translations.js', {
+mock.module('../../src/services/class-translations.js', {
   namedExports: {
     // The rows these tests use already carry their text.
     translatedClassTexts: async (_locale: string, rows: Array<{ name: string; description?: string | null; blurb?: string | null }>) =>

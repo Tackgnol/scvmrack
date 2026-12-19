@@ -1,3 +1,4 @@
+import { SessionRouteProvider } from "@/router/SessionRouteProvider";
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -30,7 +31,9 @@ document.body.replaceChildren(host);
 createRoot(host).render(
   <BrowserTestProvider>
     <QueryClientProvider client={new QueryClient()}>
-      <SignInContract />
+      <SessionRouteProvider>
+        <SignInContract />
+      </SessionRouteProvider>
     </QueryClientProvider>
   </BrowserTestProvider>,
 );

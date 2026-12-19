@@ -1,61 +1,57 @@
-import { catalogRepository } from '../repositories/catalog-repository.js';
+import { SUPPORTED_LOCALES, type SupportedLocale } from '../config/locales.js';
 
-/** The language a one-language class falls back to when it isn't written in `locale`, else null. */
-function authoredLanguage(locale: string, classLanguages: readonly string[]): string | null {
-  return classLanguages.length > 0 && !classLanguages.includes(locale) ? classLanguages[0] : null;
-}
-
-/**
- * Translations for `keys` in the reader's locale. A class written in one
- * language (its `languages` lacks the locale) fills missing rows from its
- * authored language, `languages[0]`.
- */
-export async function findTranslationsWithAuthoredFallback(
-  locale: string,
-  classLanguages: readonly string[],
-  keys: string[],
-): Promise<Map<string, string>> {
-  const rows = await catalogRepository.findTranslations(locale, keys);
-  const translations = new Map(rows.map((row) => [row.key, row.value]));
-  const fallback = authoredLanguage(locale, classLanguages);
-  if (fallback) {
-    const missing = keys.filter((key) => !translations.has(key));
-    for (const row of await catalogRepository.findTranslations(fallback, missing)) {
-      translations.set(row.key, row.value);
-    }
+/** Only use an authored fallback when the class does not offer the requested language. */
+export function authoredLanguage(locale: string, classLanguages: readonly string[]): SupportedLocale | null {
+  if (classLanguages.includes(locale)) {
+    return null;
   }
-  return translations;
+  return SUPPORTED_LOCALES.find((language) => classLanguages.includes(language)) ?? null;
 }
 
-type ClassText = {
+export type ClassText = {
   name: string;
   nameKey: string | null;
   descriptionKey: string | null;
   languages: readonly string[];
 };
 
-/**
- * Each class's name and description in the reader's locale, in one query for the whole list.
- * A class written in one language falls back to its authored language, then the name to the
- * stored `name`; a description with no translation is null.
- */
-export async function translatedClassTexts(
-  locale: string,
-  classes: readonly ClassText[],
-): Promise<Array<{ name: string; description: string | null }>> {
-  const authoredFallback = (cls: ClassText) => authoredLanguage(locale, cls.languages);
-  const keys = classes.flatMap((cls) =>
-    [cls.nameKey, cls.descriptionKey].filter((k): k is string => k !== null)
-  );
-  const locales = new Set([locale, ...classes.flatMap((cls) => authoredFallback(cls) ?? [])]);
-  const rows = await catalogRepository.findTranslationsMultiLocale(keys, [...locales]);
-  const text = new Map(rows.map((row) => [`${row.locale}:${row.key}`, row.value]));
-  return classes.map((cls) => {
-    const fallback = authoredFallback(cls);
+/** Keep one decision per class in input order, even when several classes share a key. */
+export function classTextLookup(locale: SupportedLocale, classes: readonly ClassText[]) {
+  const keys = new Set<string>();
+  const locales = new Set([locale]);
+  const entries = classes.map(({ name, nameKey, descriptionKey, languages }) => {
+    if (nameKey !== null) {
+      keys.add(nameKey);
+    }
+    if (descriptionKey !== null) {
+      keys.add(descriptionKey);
+    }
+    const fallback = authoredLanguage(locale, languages);
+    if (fallback) {
+      locales.add(fallback);
+    }
+    return { name, nameKey, descriptionKey, fallback };
+  });
+  return { locale, entries, keys: [...keys], locales: [...locales] };
+}
+
+/** Prefer requested text, then the planned authored text, then the stored name or null description. */
+export function selectClassTexts(
+  plan: ReturnType<typeof classTextLookup>,
+  rows: readonly { locale: string; key: string; value: string }[],
+) {
+  const byLocale = new Map<string, Map<string, string>>();
+  for (const { locale, key, value } of rows) {
+    const texts = byLocale.get(locale) ?? new Map<string, string>();
+    texts.set(key, value);
+    byLocale.set(locale, texts);
+  }
+
+  const requested = byLocale.get(plan.locale);
+  return plan.entries.map(({ name, nameKey, descriptionKey, fallback }) => {
+    const authored = fallback ? byLocale.get(fallback) : undefined;
     const get = (key: string | null) =>
-      key === null
-        ? undefined
-        : text.get(`${locale}:${key}`) ?? (fallback ? text.get(`${fallback}:${key}`) : undefined);
-    return { name: get(cls.nameKey) ?? cls.name, description: get(cls.descriptionKey) ?? null };
+      key === null ? undefined : requested?.get(key) ?? authored?.get(key);
+    return { name: get(nameKey) ?? name, description: get(descriptionKey) ?? null };
   });
 }

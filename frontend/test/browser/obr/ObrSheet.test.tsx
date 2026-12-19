@@ -61,6 +61,12 @@ describe('the real sheet in the router-less Owlbear entry', () => {
           )
         .toHaveAttribute('href', '/classes/17');
     }
+    const dodge = page.getByRole('button', { name: i18n.t('stats.toDodge') });
+    await userEvent.click(dodge);
+    await expect.element(dodge).toHaveAttribute('aria-expanded', 'true');
+    await expect.element(page.getByText(i18n.t('stats.baseDr'), { exact: true })).toBeVisible();
+    await userEvent.click(dodge);
+    await expect.element(dodge).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(page.getByTestId('hp-increase'));
     await expect.poll(() => updateField).toHaveBeenCalledWith('currentHp', 7);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth,

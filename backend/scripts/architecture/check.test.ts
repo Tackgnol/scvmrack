@@ -353,3 +353,192 @@ test('a removed page import cannot pay for a loader or a component bypass', () =
     assert.ok(result.errors.some((error) => error.includes(file)));
   }
 });
+
+test('component barrel reintroduction through project aliases is caught as a runtime cycle', () => {
+  const frontendConfig = JSON.stringify({
+    compilerOptions: {
+      moduleResolution: 'bundler',
+      baseUrl: '.',
+      paths: {
+        '@/*': ['src/*'],
+        '@components/*': ['src/components/*'],
+      },
+    },
+  });
+  const baseFiles = {
+    'frontend/tsconfig.json': frontendConfig,
+    [frontend + 'components/atoms/AnimatedNumber.tsx']: 'export default function AnimatedNumber() { return <span />; }',
+    [frontend + 'components/atoms/AbilityModifierValue.tsx']:
+      "import AnimatedNumber from '@components/atoms/AnimatedNumber'; export default function AbilityModifierValue() { return <AnimatedNumber />; }",
+    [frontend + 'components/molecules/ability/AbilityCard.tsx']:
+      "import AbilityModifierValue from '@components/atoms/AbilityModifierValue'; export default function AbilityCard() { return <AbilityModifierValue />; }",
+    [frontend + 'components/molecules/summary/SummaryBar.tsx']:
+      "import AnimatedNumber from '@components/atoms/AnimatedNumber'; export default function SummaryBar() { return <AnimatedNumber />; }",
+    [frontend + 'components/index.ts']: [
+      "export { default as AnimatedNumber } from './atoms/AnimatedNumber';",
+      "export { default as AbilityCard } from './molecules/ability/AbilityCard';",
+      "export { default as SummaryBar } from './molecules/summary/SummaryBar';",
+    ].join('\n'),
+  };
+
+  const clean = fixture(baseFiles);
+  assert.deepEqual(clean.groups, []);
+  assert.deepEqual(clean.findings, []);
+
+  const viaComponentsIndex = fixture({
+    ...baseFiles,
+    [frontend + 'components/atoms/AbilityModifierValue.tsx']:
+      "import { AnimatedNumber } from '@components/index'; export default function AbilityModifierValue() { return <AnimatedNumber />; }",
+  });
+  assert.deepEqual(viaComponentsIndex.groups, [
+    [
+      frontend + 'components/atoms/AbilityModifierValue.tsx',
+      frontend + 'components/index.ts',
+      frontend + 'components/molecules/ability/AbilityCard.tsx',
+    ],
+  ]);
+  const indexErrors = compare(viaComponentsIndex.findings, '', register, today).errors;
+  assert.ok(indexErrors.some((error) => /NEW runtime-cycle.*AbilityModifierValue\.tsx.*components\/index\.ts/.test(error)));
+
+  const viaAtComponents = fixture({
+    ...baseFiles,
+    [frontend + 'components/molecules/summary/SummaryBar.tsx']:
+      "import { AnimatedNumber } from '@/components'; export default function SummaryBar() { return <AnimatedNumber />; }",
+  });
+  assert.deepEqual(viaAtComponents.groups, [
+    [frontend + 'components/index.ts', frontend + 'components/molecules/summary/SummaryBar.tsx'],
+  ]);
+  const aliasErrors = compare(viaAtComponents.findings, '', register, today).errors;
+  assert.ok(aliasErrors.some((error) => /NEW runtime-cycle.*SummaryBar\.tsx.*components\/index\.ts/.test(error)));
+});
+
+test('component imports from pages, page styles and indirect re-exports fail ui-upward', () => {
+  const frontendConfig = JSON.stringify({
+    compilerOptions: {
+      moduleResolution: 'bundler',
+      baseUrl: '.',
+      paths: {
+        '@/*': ['src/*'],
+        '@components/*': ['src/components/*'],
+      },
+    },
+  });
+  const { findings } = fixture({
+    'frontend/tsconfig.json': frontendConfig,
+    [frontend + 'pages/CharacterPage.tsx']: 'export function CharacterPage() { return <div />; }',
+    [frontend + 'pages/gmPages.styles.ts']: 'export const gmHeaderSx = { p: 1 };',
+    [frontend + 'styles/gmBridge.ts']: [
+      "export { gmHeaderSx } from '@/pages/gmPages.styles';",
+      "export * from '@/pages/CharacterPage';",
+    ].join('\n'),
+    [frontend + 'utils/gmStyleHelper.ts']:
+      "import { gmHeaderSx } from '@/pages/gmPages.styles'; export const readGmHeaderSx = () => gmHeaderSx;",
+    [frontend + 'components/GmBanner.tsx']:
+      'export function GmBanner(_props: { sx: unknown; onDone: () => void }) { return <div />; }',
+    [frontend + 'pages/GmViewPage.tsx']: [
+      "import { gmHeaderSx } from '@/pages/gmPages.styles';",
+      "import { GmBanner } from '@components/GmBanner';",
+      'export function GmViewPage() { return <GmBanner sx={gmHeaderSx} onDone={() => {}} />; }',
+    ].join('\n'),
+    [frontend + 'components/obr/ObrLegacyTokenCleanup.tsx']:
+      "import { CharacterPage } from '@/pages/CharacterPage'; export function ObrLegacyTokenCleanup() { return <CharacterPage />; }",
+    [frontend + 'components/GmPanel.tsx']:
+      "import { gmHeaderSx } from '@/pages/gmPages.styles'; export const GmPanel = () => gmHeaderSx;",
+    [frontend + 'components/GmIndirectBarrel.tsx']:
+      "import { gmHeaderSx, CharacterPage } from '@/styles/gmBridge'; export const GmIndirectBarrel = () => [gmHeaderSx, CharacterPage];",
+    [frontend + 'components/GmIndirectHelper.tsx']:
+      "import { readGmHeaderSx } from '@/utils/gmStyleHelper'; export const GmIndirectHelper = () => readGmHeaderSx();",
+  });
+
+  assert.equal(
+    findings.filter((f) => f.file.endsWith('GmViewPage.tsx') || f.file.endsWith('GmBanner.tsx')).length,
+    0
+  );
+  const upward = findings.filter((f) => f.rule === 'ui-upward');
+  assert.ok(
+    upward.some(
+      (f) =>
+        f.file === frontend + 'components/obr/ObrLegacyTokenCleanup.tsx' &&
+        f.detail === frontend + 'pages/CharacterPage.tsx#CharacterPage'
+    )
+  );
+  assert.ok(
+    upward.some(
+      (f) =>
+        f.file === frontend + 'components/GmPanel.tsx' &&
+        f.detail === frontend + 'pages/gmPages.styles.ts#gmHeaderSx'
+    )
+  );
+  assert.ok(
+    upward.some(
+      (f) =>
+        f.file === frontend + 'components/GmIndirectBarrel.tsx' &&
+        f.detail.includes(frontend + 'pages/gmPages.styles.ts#gmHeaderSx')
+    )
+  );
+  assert.ok(
+    upward.some(
+      (f) =>
+        f.file === frontend + 'components/GmIndirectBarrel.tsx' &&
+        f.detail.includes(frontend + 'pages/CharacterPage.tsx#CharacterPage')
+    )
+  );
+  assert.ok(
+    upward.some(
+      (f) =>
+        f.file === frontend + 'components/GmIndirectHelper.tsx' &&
+        f.detail === frontend + 'utils/gmStyleHelper.ts#readGmHeaderSx'
+    )
+  );
+});
+
+test('HTTP helpers and neutral context types separate transport parsing from service authorization', () => {
+  const clean = fixture({
+    [backend + 'types/obr-character-access.ts']:
+      'export type ObrCharacterAccessContext = { roomId: string; playerId: string };',
+    [backend + 'http/rate-limits.ts']:
+      'export const limitMax = (max: number) => max; export const reportLimit = { rateLimit: { max: 5 } };',
+    [backend + 'http/obr-character-access.ts']: [
+      "import type { ObrCharacterAccessContext } from '../types/obr-character-access.js';",
+      'export const readObrCharacterAccessHeaders = (): ObrCharacterAccessContext | null => null;',
+    ].join('\n'),
+    [backend + 'repositories/obr-bindings-repository.ts']:
+      'export const obrBindingsRepository = { getPlayerBinding: async () => null };',
+    [backend + 'services/obr-character-access-service.ts']: [
+      "import { obrBindingsRepository } from '../repositories/obr-bindings-repository.js';",
+      "import type { ObrCharacterAccessContext } from '../types/obr-character-access.js';",
+      'export const hasObrPlayerCharacterAccess = async (ctx: ObrCharacterAccessContext | null) => Boolean(ctx && (await obrBindingsRepository.getPlayerBinding()));',
+    ].join('\n'),
+    [backend + 'routes/characters/index.ts']: [
+      "import { readObrCharacterAccessHeaders } from '../../http/obr-character-access.js';",
+      "import { limitMax } from '../../http/rate-limits.js';",
+      "import { hasObrPlayerCharacterAccess } from '../../services/obr-character-access-service.js';",
+      'export const run = () => ({ max: limitMax(10), allowed: hasObrPlayerCharacterAccess(readObrCharacterAccessHeaders()) });',
+    ].join('\n'),
+  });
+  assert.deepEqual(clean.findings, []);
+
+  const violations = fixture({
+    [backend + 'lib/rate-limits.ts']: 'export const limitMax = (max: number) => max;',
+    [backend + 'http/obr-character-access.ts']: 'export type Context = { roomId: string }; export const parse = () => null;',
+    [backend + 'repositories/obr-bindings-repository.ts']: 'export const repo = { read: () => null };',
+    [backend + 'routes/bad.ts']: "import { limitMax } from '../lib/rate-limits.js'; export const max = limitMax(5);",
+    [backend + 'http/leaky.ts']: "import { repo } from '../repositories/obr-bindings-repository.js'; export const read = () => repo.read();",
+    [backend + 'services/leaky.ts']: "import type { Context } from '../http/obr-character-access.js'; export const check = (c: Context) => c;",
+  });
+  assert.ok(
+    violations.findings.some(
+      (f) => f.rule === 'route-service' && f.file === backend + 'routes/bad.ts' && f.detail.includes('lib/rate-limits.ts#limitMax')
+    )
+  );
+  assert.ok(
+    violations.findings.some(
+      (f) => f.rule === 'route-service' && f.file === backend + 'http/leaky.ts' && f.detail.includes('obr-bindings-repository.ts#repo')
+    )
+  );
+  assert.ok(
+    violations.findings.some(
+      (f) => f.rule === 'service-layer' && f.file === backend + 'services/leaky.ts' && f.detail.includes('http/obr-character-access.ts#Context')
+    )
+  );
+});

@@ -1,16 +1,15 @@
+import type { SupportedLocale } from '../config/locales.js';
 import { OSRandomEngine, Roller } from '@tackgnol/rpg-tools-roller';
-import { translatedClassTexts } from '../lib/class-translations.js';
-import { hydrateCharacterRow } from '../lib/get-character-full.js';
+import { translatedClassTexts } from './class-translations.js';
+import { hydrateCharacterRow } from './get-character-full.js';
 import type { DraftPreview } from '../schemas/draft.js';
+import type { AbilityStat } from '../lib/ability-modifier-values.js';
+import type { DraftSection, SectionSeeds } from '../lib/draft-section-values.js';
+import { randomSectionSeeds, randomSeed } from '../adapters/seed-source.js';
 import {
-  type AbilityStat,
   type CharacterDraft,
   type ClasslessStatOption,
-  type DraftSection,
-  type SectionSeeds,
   normalizeDropLowestAbilities,
-  randomSectionSeeds,
-  randomSeed,
   seededRollerFor,
 } from '../lib/draft-seeds.js';
 import { characterRepository } from '../repositories/character-repository.js';
@@ -199,7 +198,7 @@ export function createCharacterDraftService(log: ServiceLogger) {
     },
 
     async listClasses(input: {
-      locale: string;
+      locale: SupportedLocale;
       inviteToken?: string | null;
       obrRoomId?: string | null;
     }): Promise<ServiceResult<ClassList>> {

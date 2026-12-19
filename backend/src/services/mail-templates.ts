@@ -1,7 +1,7 @@
 // Email wording mirrors the draft terms (§7–§9). Redress text must stay in step
 // with them: the DSA requires decisions and statements of reasons to name every route.
 
-import type { ModerationReportReason } from '@prisma/client';
+import type { ModerationReportReason } from '../lib/moderation-enum-values.js';
 import type { SupportedLocale } from '../config/locales.js';
 import { REMOVAL_MARKER } from '../lib/class-model.js';
 import type { ReportMeasure } from '../lib/moderation-model.js';

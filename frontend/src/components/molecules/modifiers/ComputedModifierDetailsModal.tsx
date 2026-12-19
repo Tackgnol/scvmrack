@@ -2,7 +2,7 @@ import { type ComputedModifier } from '@/hooks/models';
 import { morkBorgColors } from '@/theme/morkBorgTheme';
 import ModifierStatChip from '@components/atoms/ModifierStatChip';
 import SignedModifierValue from '@components/atoms/SignedModifierValue';
-import { MorkBorgModal } from '@components/index';
+import MorkBorgModal from '@components/molecules/modal/MorkBorgModal';
 import { allIncludeOptions } from '@components/modifiers/config';
 import { Box, Button, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';

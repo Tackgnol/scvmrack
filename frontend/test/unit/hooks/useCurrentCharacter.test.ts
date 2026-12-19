@@ -1,3 +1,7 @@
+import { createElement, type ReactNode } from 'react';
+import { CharacterProvider, useCharacter } from '@/CharacterContext/CharacterContext';
+import { CharacterNavigationGuard } from '@/components/molecules/character/CharacterNavigationGuard';
+import { SessionRouteProvider } from '@/router/SessionRouteProvider';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { useCurrentCharacter } from '@/hooks/useCurrentCharacter.ts';
@@ -138,7 +142,7 @@ test('useCurrentCharacter aggregates repository, editor and auth state', () => {
   };
   (useCharacterEditor as any).mockReturnValue(editor);
 
-  const { result } = renderHook(() => useCurrentCharacter());
+  const { result } = renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
 
   expect(result.current.characterId).toBe('char-1');
   expect(result.current.character?.name).toBe('Test');
@@ -171,7 +175,7 @@ test('useCurrentCharacter opens a character shared through a party as read-only 
   });
   (useCharacterEditor as any).mockReturnValue({ flush: vi.fn() });
 
-  const { result } = renderHook(() => useCurrentCharacter());
+  const { result } = renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
 
   expect(result.current.isReadOnly).toBe(true);
   expect(useCharacterEditor).toHaveBeenCalledWith(
@@ -206,7 +210,7 @@ test('useCurrentCharacter reports a character whose save answered 404 as missing
     missingCharacterError: notFound,
   });
 
-  const { result } = renderHook(() => useCurrentCharacter());
+  const { result } = renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
 
   expect(result.current.character).toBeUndefined();
   expect(result.current.error).toBe(notFound);
@@ -234,7 +238,7 @@ test('useCurrentCharacter recovers from an invalid character without deleting it
   });
   (useCharacterEditor as any).mockReturnValue({ flush: vi.fn() });
 
-  const { result } = renderHook(() => useCurrentCharacter());
+  const { result } = renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
 
   await act(async () => {
     await result.current.recoverInvalidCharacter();
@@ -264,7 +268,7 @@ test('useCurrentCharacter adopts a created character under the sheet locale and 
   appHistory.location.pathname = '/create';
   const created = { id: 'new-char', name: 'Fresh' };
 
-  const { result } = renderHook(() => useCurrentCharacter());
+  const { result } = renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
   act(() => result.current.adoptCreatedCharacter(created));
 
   expect(queryClientMocks.setQueryData).toHaveBeenCalledWith(
@@ -299,7 +303,7 @@ test('useCurrentCharacter handles generateNew', () => {
   (useCharacterRepository as any).mockReturnValue(repo);
   (useCharacterEditor as any).mockReturnValue({ flush: vi.fn() });
 
-  const { result } = renderHook(() => useCurrentCharacter());
+  const { result } = renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
 
   act(() => {
     result.current.generateNew(1);
@@ -341,7 +345,7 @@ test('useCurrentCharacter clears validation issues when active character changes
     isSaving: false,
   });
 
-  const { result, rerender } = renderHook(() => useCurrentCharacter());
+  const { result, rerender } = renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
 
   act(() => {
     result.current.setValidationIssue('field:name', 'Name is too long');
@@ -380,7 +384,7 @@ test('useCurrentCharacter handles killAndReplace', () => {
   (useCharacterRepository as any).mockReturnValue(repo);
   (useCharacterEditor as any).mockReturnValue({ flush: vi.fn() });
 
-  const { result } = renderHook(() => useCurrentCharacter());
+  const { result } = renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
 
   act(() => {
     result.current.killAndReplace();
@@ -427,7 +431,7 @@ test('useCurrentCharacter refreshes party membership before selecting a replacem
   (useCharacterRepository as any).mockReturnValue(repo);
   (useCharacterEditor as any).mockReturnValue({ flush: vi.fn() });
 
-  const { result } = renderHook(() => useCurrentCharacter());
+  const { result } = renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
 
   act(() => {
     result.current.killAndReplace();
@@ -491,7 +495,7 @@ test('useCurrentCharacter handles changeLocale', async () => {
   (useCharacterRepository as any).mockReturnValue(repo);
   (useCharacterEditor as any).mockReturnValue({ flush: vi.fn() });
 
-  const { result } = renderHook(() => useCurrentCharacter());
+  const { result } = renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
 
   await act(async () => {
     await result.current.changeLocale('pl');
@@ -527,7 +531,7 @@ test('useCurrentCharacter handles auto-create effect', async () => {
   });
 
   await act(async () => {
-    renderHook(() => useCurrentCharacter());
+    renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
   });
 
   // Wait for the async effect
@@ -565,7 +569,7 @@ test('useCurrentCharacter handles auto-create effect on the new-character route'
   });
 
   await act(async () => {
-    renderHook(() => useCurrentCharacter());
+    renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
   });
 
   await vi.waitFor(() => {
@@ -594,7 +598,7 @@ test('useCurrentCharacter does not auto-create until privacy is acknowledged', a
   (useCharacterEditor as any).mockReturnValue({ flush: vi.fn() });
   global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });
 
-  renderHook(() => useCurrentCharacter());
+  renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
 
   expect(global.fetch).not.toHaveBeenCalled();
   expect(createMutate).not.toHaveBeenCalled();
@@ -624,7 +628,7 @@ test('useCurrentCharacter pauses auto-create while session expired', async () =>
   (useCharacterEditor as any).mockReturnValue({ flush: vi.fn() });
   global.fetch = vi.fn();
 
-  renderHook(() => useCurrentCharacter());
+  renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
 
   expect(useCharacterRepository).toHaveBeenCalledWith(null, 'en', {
     enabled: false,
@@ -656,7 +660,7 @@ test('useCurrentCharacter selects an existing character before auto-create', asy
     json: async () => [{ id: 'existing-char' }],
   });
 
-  renderHook(() => useCurrentCharacter());
+  renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
 
   await vi.waitFor(() => {
     expect(setCharacterId).toHaveBeenCalledWith('existing-char');
@@ -685,7 +689,7 @@ test('useCurrentCharacter does not manually generate while session is expired', 
   });
   (useCharacterEditor as any).mockReturnValue({ flush: vi.fn() });
 
-  const { result } = renderHook(() => useCurrentCharacter());
+  const { result } = renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
 
   act(() => {
     result.current.generateNew(1);
@@ -718,7 +722,7 @@ test('useCurrentCharacter killAndReplace generates when there is no current char
     json: async () => [{ id: 'existing-char' }],
   });
 
-  const { result } = renderHook(() => useCurrentCharacter());
+  const { result } = renderHook(() => useCurrentCharacter(), { wrapper: SessionRouteProvider });
 
   act(() => {
     result.current.killAndReplace();
@@ -753,7 +757,12 @@ test('useCurrentCharacter wires the navigation guard to editor flushBeforeLeavin
     createCharacter: { mutate: vi.fn() },
   });
 
-  const { rerender, unmount } = renderHook(() => useCurrentCharacter());
+  const { rerender, unmount } = renderHook(() => useCharacter(), {
+    wrapper: ({ children }: { children: ReactNode }) =>
+      createElement(SessionRouteProvider, {
+        children: createElement(CharacterProvider, { children, Guard: CharacterNavigationGuard }),
+      }),
+  });
 
   expect(appHistory.block).toHaveBeenCalledTimes(1);
   const blocker = vi.mocked(appHistory.block).mock.calls[0][0];

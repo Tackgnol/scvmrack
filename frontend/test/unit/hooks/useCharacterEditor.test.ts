@@ -7,6 +7,8 @@ import { trackCharacterEdited } from '@/analytics/characterAnalytics';
 import {
   characterDetailKey,
   characterRosterKey,
+  hasActiveCharacterEdit,
+  markCharacterRemoteUpdate,
   ownedCharactersKey,
   readCharacter,
   writeCharacter,
@@ -920,14 +922,18 @@ test('a save cancels a fetch of the character that is in flight, so its late ans
   });
   const fetchStatus = () => queryClient.getQueryState(characterDetailKey('char-1', 'en'))?.fetchStatus;
 
-  act(() => sheet.editor.updateField('silver', 5));
   expect(fetchStatus()).toBe('fetching');
+  act(() => sheet.editor.updateField('silver', 5));
+  expect(fetchStatus()).toBe('idle');
+  answerFetch(asCharacter({ id: 'char-1', silver: 0 }));
+  await wait(0);
+  expect(cached('char-1')).toEqual({ id: 'char-1', silver: 5 });
+  expect(sheet.visible()).toEqual({ id: 'char-1', silver: 5 });
+
   await wait(SAVE_DELAY);
 
   expect(server.requests).toHaveLength(1);
   expect(fetchStatus()).toBe('idle');
-  answerFetch(asCharacter({ id: 'char-1', silver: 0 }));
-  await wait(0);
   expect(cached('char-1')).toEqual({ id: 'char-1', silver: 5 });
   expect(sheet.visible()).toEqual({ id: 'char-1', silver: 5 });
 });
@@ -1119,4 +1125,106 @@ test('a read-only sheet shows no edit and saves nothing', async () => {
   expect(cached('char-1')).toEqual({ id: 'char-1', name: 'Shared', equipment: [] });
   expect(sheet.editor.isSaving).toBe(false);
   expect(server.requests).toHaveLength(0);
+});
+
+test('cancels an in-flight detail GET on queued edit and defers remote-update refetches until the save settles', async () => {
+  const { queryClient } = makeCache({
+    id: 'char-1',
+    updatedAt: '2026-10-15T09:00:00.000Z',
+    currentHp: 5,
+  });
+  const server = fakeServer();
+  let fetchCount = 0;
+  let abortedFirstFetch = false;
+  let resolveSecondFetch!: (value: CharacterResponse) => void;
+
+  const observer = new QueryObserver<CharacterResponse>(queryClient, {
+    queryKey: characterDetailKey('char-1', 'en'),
+    queryFn: ({ signal }) => {
+      fetchCount += 1;
+      if (fetchCount === 1) {
+        return new Promise<CharacterResponse>((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            abortedFirstFetch = true;
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        });
+      }
+      return new Promise<CharacterResponse>((resolve) => {
+        resolveSecondFetch = resolve;
+      });
+    },
+    staleTime: Infinity,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  const sheet = openSheet(queryClient, { id: 'char-1' });
+
+  // Kick off a delayed detail GET before the user starts editing.
+  const delayedFetch = queryClient.refetchQueries({
+    queryKey: characterDetailKey('char-1', 'en'),
+  });
+  expect(fetchCount).toBe(1);
+
+  act(() => sheet.editor.updateField('currentHp', 4));
+  await wait(0);
+
+  expect(abortedFirstFetch).toBe(true);
+  expect(hasActiveCharacterEdit(queryClient, 'char-1')).toBe(true);
+  expect(sheet.visible()?.currentHp).toBe(4);
+
+  // Remote party event arrives while edit is queued — must not start a refetch or overwrite optimistic state.
+  await act(async () => {
+    await markCharacterRemoteUpdate(queryClient, 'char-1');
+  });
+  expect(fetchCount).toBe(1);
+  expect(sheet.visible()?.currentHp).toBe(4);
+
+  // Move edit in-flight and verify another remote event still defers refetching.
+  await wait(SAVE_DELAY);
+  expect(server.requests).toHaveLength(1);
+  await act(async () => {
+    await markCharacterRemoteUpdate(queryClient, 'char-1');
+  });
+  expect(fetchCount).toBe(1);
+  expect(sheet.visible()?.currentHp).toBe(4);
+
+  // Once the PATCH save settles, active-edit tracking clears and remote updates refetch normally.
+  await server.saves({
+    id: 'char-1',
+    updatedAt: '2026-10-15T09:00:01.000Z',
+    currentHp: 4,
+  });
+  expect(hasActiveCharacterEdit(queryClient, 'char-1')).toBe(false);
+
+  const remoteRefresh = markCharacterRemoteUpdate(queryClient, 'char-1');
+  expect(fetchCount).toBe(2);
+  resolveSecondFetch(
+    asCharacter({
+      id: 'char-1',
+      updatedAt: '2026-10-15T09:00:02.000Z',
+      currentHp: 7,
+    }),
+  );
+  await act(async () => {
+    await remoteRefresh;
+    await delayedFetch.catch(() => undefined);
+  });
+  expect(sheet.visible()?.currentHp).toBe(7);
+
+  sheet.close();
+  unsubscribe();
+});
+
+test('releases active-edit tracking on unmount even when a save failed', async () => {
+  const { queryClient } = makeCache({ id: 'char-1', currentHp: 5 });
+  const server = fakeServer();
+  const sheet = openSheet(queryClient, { id: 'char-1' });
+
+  act(() => sheet.editor.updateField('currentHp', 4));
+  await wait(SAVE_DELAY);
+  await server.rejects(401, { code: 'UNAUTHORIZED' });
+  expect(hasActiveCharacterEdit(queryClient, 'char-1')).toBe(true);
+
+  sheet.close();
+  expect(hasActiveCharacterEdit(queryClient, 'char-1')).toBe(false);
 });

@@ -1,10 +1,11 @@
+import { SessionRouteProvider } from '@/router/SessionRouteProvider';
 import { act, renderHook } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useCharacterEditor } from '@/hooks/useCharacterEditor';
 import { useCharacterId } from '@/hooks/useCharacterId';
-import { useCharacterNavigationGuard } from '@/hooks/useCharacterNavigationGuard';
+import { useCharacterNavigationGuard } from '@/router/useCharacterNavigationGuard';
 import { writeCharacter } from '@/api/characterCache';
 import { appHistory } from '@/router/history';
 import { setCurrentCharacterIdParam } from '@/router/navigation';
@@ -268,7 +269,7 @@ test('Owlbear forced removal clears the selected character with ignoreBlocker wi
     },
     {
       wrapper: ({ children }: { children: ReactNode }) =>
-        createElement(QueryClientProvider, { client: queryClient }, children),
+        createElement(QueryClientProvider, { client: queryClient }, createElement(SessionRouteProvider, { children })),
     }
   );
 

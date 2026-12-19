@@ -1,3 +1,4 @@
+import { OBR_AUTH_DONE_PATH } from '@tackgnol/rpgtools-shared-auth/client';
 import { describe, it, expect, vi } from 'vitest';
 
 // createBrowserHistory needs window.location — mock the module so the router
@@ -32,6 +33,7 @@ describe('router/index — route registration', () => {
     const registeredPaths = Object.keys(router.routesById);
 
     expect(registeredPaths).toContain('/');
+    expect(registeredPaths).toContain(OBR_AUTH_DONE_PATH);
     expect(registeredPaths).toContain('/characters');
     expect(registeredPaths).toContain('/character/');
     expect(registeredPaths).toContain('/character/create');

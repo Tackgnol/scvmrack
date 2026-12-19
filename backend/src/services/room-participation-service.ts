@@ -12,7 +12,7 @@ import {
   type AppSession,
 } from './session.js';
 import type { PartyEventBus } from '../plugins/party-bus.js';
-import { getCharacterFull } from '../lib/get-character-full.js';
+import { getCharacterFull } from './get-character-full.js';
 import { toCharacterCard } from '../lib/character-card.js';
 import { isValidUUID } from '../utils.js';
 import { createPartyMembership } from './party-membership.js';

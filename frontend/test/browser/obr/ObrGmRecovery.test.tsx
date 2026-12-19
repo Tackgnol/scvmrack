@@ -1,3 +1,4 @@
+import { SessionRouteProvider } from "@/router/SessionRouteProvider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
@@ -183,7 +184,9 @@ it.each(["en", "pl"])(
           <Container style={{ width: 420 }}>
             <Bar>Scvmrack</Bar>
             <Body>
-              <ObrGmView />
+              <SessionRouteProvider>
+                <ObrGmView />
+              </SessionRouteProvider>
             </Body>
           </Container>
         </QueryClientProvider>

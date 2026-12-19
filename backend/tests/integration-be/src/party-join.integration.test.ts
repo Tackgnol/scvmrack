@@ -158,6 +158,25 @@ async function gmParty(): Promise<{
   return { jar: gm.jar, ...party };
 }
 
+test('only the author may discard a private class draft', async () => {
+  const author = await gmParty();
+  const other = await gmParty();
+  const created = await request('/api/classes/drafts', {
+    method: 'POST', jar: author.jar, csrf: true,
+    json: { classId: null, draft: customClassDraft('Private work') },
+  });
+  await expectStatus(created, 201);
+  const { id } = await created.json() as { id: number };
+  const path = '/api/classes/drafts/' + id;
+  const discard = (jar: CookieJar) => request(path, { method: 'DELETE', jar, csrf: true });
+  const denied = await discard(other.jar);
+  await expectStatus(denied, 404);
+  assert.equal((await denied.json() as { code: string }).code, 'DRAFT_NOT_FOUND');
+  await expectStatus(await request(path, { jar: author.jar }), 200);
+  await expectStatus(await discard(author.jar), 204);
+  await expectStatus(await discard(author.jar), 404);
+});
+
 const sections = [
   'name',
   'stats',

@@ -82,6 +82,7 @@ export const partyKeys = {
       "/api/parties/invite/{token}",
       { params: { path: { token } } },
     ] as const,
+  joinCharacters: () => ["party", "join", "characters"] as const,
   roster: characterRosterKey,
 };
 

@@ -1,6 +1,7 @@
+import type { SupportedLocale } from '../config/locales.js';
 import { apiError, badRequest, notFound, unauthorized, type ApiHttpError } from '../errors.js';
 import { byLineage, classNotAvailable, mayOffer, type ClassVersionRef } from '../lib/class-model.js';
-import { translatedClassTexts } from '../lib/class-translations.js';
+import { translatedClassTexts } from './class-translations.js';
 import { isValidUUID } from '../utils.js';
 import { classPoolRepository, type PartyPoolRow } from '../repositories/class-pool-repository.js';
 import type { ClassPoolView } from '../schemas/party.js';
@@ -127,7 +128,7 @@ export function createPartyClassPoolService(log: ServiceLogger) {
     return ok(pool);
   }
 
-  async function view(pool: PartyPoolRow, locale: string): Promise<ClassPoolView> {
+  async function view(pool: PartyPoolRow, locale: SupportedLocale): Promise<ClassPoolView> {
     const sources = await classPoolRepository.findCatalogRows(pool.ownerUserId, pool.poolLineageIds);
     const texts = await translatedClassTexts(locale, sources);
     const rows = sources.map(({ nameKey: _nameKey, descriptionKey: _descriptionKey, appendix, ...row }, i) => ({
@@ -146,7 +147,7 @@ export function createPartyClassPoolService(log: ServiceLogger) {
 
   /** Runs `change` on a party the session owns, then returns the pool as it now stands. */
   async function changePool(
-    input: { session: AppSession; id: string; locale: string },
+    input: { session: AppSession; id: string; locale: SupportedLocale },
     change: (pool: PartyPoolRow) => Promise<ApiHttpError | void>
   ): Promise<ServiceResult<ClassPoolView>> {
     try {
@@ -169,7 +170,7 @@ export function createPartyClassPoolService(log: ServiceLogger) {
   }
 
   return {
-    async getClassPool(input: { session: AppSession; id: string; locale: string }): Promise<ServiceResult<ClassPoolView>> {
+    async getClassPool(input: { session: AppSession; id: string; locale: SupportedLocale }): Promise<ServiceResult<ClassPoolView>> {
       try {
         const owned = await ownedPool(input.session, input.id);
         return owned.ok ? ok(await view(owned.value, input.locale)) : owned;
@@ -179,7 +180,7 @@ export function createPartyClassPoolService(log: ServiceLogger) {
     },
 
     /** Switches one class lineage; only a class the GM may offer can be switched on, and the pool always keeps one class or Classless. */
-    setPoolClass(input: { session: AppSession; id: string; lineageId: string; enabled: boolean; locale: string }) {
+    setPoolClass(input: { session: AppSession; id: string; lineageId: string; enabled: boolean; locale: SupportedLocale }) {
       return changePool(input, async (pool) => {
         if (input.enabled) {
           const rows = await classPoolRepository.findCatalogRows(pool.ownerUserId, pool.poolLineageIds);
@@ -197,7 +198,7 @@ export function createPartyClassPoolService(log: ServiceLogger) {
       });
     },
 
-    setPoolClassless(input: { session: AppSession; id: string; enabled: boolean; locale: string }) {
+    setPoolClassless(input: { session: AppSession; id: string; enabled: boolean; locale: SupportedLocale }) {
       return changePool(input, async (pool) => {
         if (!input.enabled && pool.poolLineageIds.length === 0) {
           return poolMustKeepAClass();

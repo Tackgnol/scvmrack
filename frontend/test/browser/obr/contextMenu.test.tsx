@@ -1,3 +1,4 @@
+import { isObrCardView, isObrEnemyView } from "@/obr-entry.utils";
 import { ENEMY_META_KEY } from "@/obr/enemies";
 import {
   CHARACTER_META_KEY,
@@ -60,8 +61,6 @@ import {
   getContextCharacterId,
   getObrCardUrl,
   getObrEnemyUrl,
-  isObrCardView,
-  isObrEnemyView,
   registerScvmContextMenu,
   SCVM_CARD_POPOVER_ID,
   VIEW_ENEMY_CONTEXT_MENU_ID,

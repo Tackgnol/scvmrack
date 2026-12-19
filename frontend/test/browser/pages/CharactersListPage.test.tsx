@@ -1,3 +1,4 @@
+import { SessionRouteProvider } from '@/router/SessionRouteProvider';
 import { render } from 'vitest-browser-react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -60,16 +61,11 @@ vi.mock('@/CharacterContext/CharacterContext', () => ({
 
 vi.mock('@/router/history', () => ({
   appHistory: {
+    location: { pathname: '/characters', search: '', hash: '' },
+    subscribe: () => () => {},
     push: vi.fn().mockResolvedValue({ type: 'PUSHED' }),
     flush: vi.fn(),
   },
-}));
-
-vi.mock('@/router/navigation', () => ({
-  buildHomeCallbackUrl: vi.fn((characterId: string | null) =>
-    characterId ? `/character/${characterId}` : '/character/new'
-  ),
-  navigateToSessionExpired: vi.fn(),
 }));
 
 describe('CharactersListPage', () => {
@@ -111,7 +107,9 @@ describe('CharactersListPage', () => {
 
     return render(
       <BrowserTestProvider>
-        <CharactersListPage />
+        <SessionRouteProvider>
+          <CharactersListPage />
+        </SessionRouteProvider>
       </BrowserTestProvider>
     );
   };

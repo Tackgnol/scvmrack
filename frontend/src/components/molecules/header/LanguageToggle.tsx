@@ -1,5 +1,4 @@
-import { trackEvent } from '@/analytics/googleAnalytics';
-import { loadLanguage } from '@/i18n';
+import { useLanguageSelection } from '@/hooks/useLanguageSelection';
 import { morkBorgColors } from '@theme/morkBorgTheme';
 import { styled } from '@mui/material';
 import { useTranslation } from 'react-i18next';
@@ -47,26 +46,10 @@ const Segment = styled('button', {
   '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
 }));
 
-// EN/PL language switch for the header. Self-contained: drives i18next directly
-// (changeLanguage lazy-loads the pl bundle and caches the choice in localStorage),
-// so it works on any route without the character context.
-export function LanguageToggle() {
-  const { t, i18n } = useTranslation();
-  // Use i18n.language (the *selected* locale, set synchronously by the detector /
-  // changeLanguage) rather than resolvedLanguage, which transiently reports the
-  // fallback while the pl bundle finishes loading and would mis-highlight the tab.
-  const current = (i18n.language || 'en').split('-')[0];
 
-  const select = (code: string) => {
-    if (code === current) {
-      return;
-    }
-    void (async () => {
-      await loadLanguage(code);
-      await i18n.changeLanguage(code);
-      trackEvent('language_changed', { from: current, to: code });
-    })();
-  };
+export function LanguageToggle() {
+  const { t } = useTranslation();
+  const { current, select } = useLanguageSelection();
 
   return (
     <Group role="group" aria-label={t('nav.language', 'Language')}>

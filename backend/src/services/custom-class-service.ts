@@ -3,8 +3,9 @@ import {
   CUSTOM_CLASS_DAILY_PUBLISH_LIMIT,
   CUSTOM_CLASS_MAX_PER_GM,
 } from '../lib/class-limits.js';
+import { catalogItemReferenceProblems, abilityCatalogReferences, replaceableVersions } from '../lib/class-save.js';
 import { DAY_MS } from '../lib/time.js';
-import { translatedClassTexts } from '../lib/class-translations.js';
+import { translatedClassTexts } from './class-translations.js';
 import { classAttribution } from '../lib/class-attribution.js';
 import { isModerationAdmin } from './moderation-admin.js';
 import {
@@ -13,9 +14,10 @@ import {
   type ClassDraft,
 } from '../lib/class-draft.js';
 import { type SupportedLocale } from '../config/locales.js';
-import { randomSectionSeeds, seededRollerFor } from '../lib/draft-seeds.js';
+import { randomSectionSeeds } from '../adapters/seed-source.js';
+import { seededRollerFor } from '../lib/draft-seeds.js';
 import { rollCharacter } from '../lib/generate-character.js';
-import { hydrateCharacterRow } from '../lib/get-character-full.js';
+import { hydrateCharacterRow } from './get-character-full.js';
 import type { DraftPreview } from '../schemas/draft.js';
 import { apiError, badRequest, conflict, notFound, unauthorized } from '../errors.js';
 import {
@@ -35,7 +37,8 @@ import {
   type ServiceResult,
 } from './result.js';
 import { gmUserId, sessionUserId, type AppSession } from './session.js';
-import { isReportable, mayRead, type ClassVisibility } from '../lib/class-model.js';
+import type { ClassVisibility } from '../lib/class-enum-values.js';
+import { isReportable, mayRead } from '../lib/class-model.js';
 
 const NAME_CONSTRAINT = 'classes_name_per_owner';
 const NEW_DRAFT_LIMIT = 3;
@@ -93,43 +96,17 @@ const staleDraft = () =>
     'This draft changed on another device. Load the newer copy or keep yours to overwrite it.'
   );
 
-/** Checks external grant keys against the shared catalog and their appropriate slot. */
-async function catalogGrantProblems(draft: ClassDraft): Promise<string[]> {
-  const ownRefs = new Set(draft.items.map((item) => item.ref));
-  const grants = draft.abilities.flatMap((ability, i) =>
-    (
-      [
-      ['item', ability.grantItem],
-      ['pet', ability.grantPet],
-      ] as const
-    ).flatMap(([slot, key]) =>
-      key && !ownRefs.has(key) ? [{ ability, i, key, slot }] : []
-    )
-  );
-  const found = await catalogRepository.findSharedItemsByKeys([
-    ...new Set(grants.map((grant) => grant.key)),
-  ]);
-  const typeByKey = new Map(found.map((item) => [item.key, item.itemType]));
-  return grants.flatMap(({ ability, i, key, slot }) => {
-    const itemType = typeByKey.get(key);
-    const who = ability.name[draft.languages[0]].trim() || `ability ${i + 1}`;
-    if (!itemType) {
-      return `Ability “${who}” grants an unavailable catalog item`;
-    }
-    if ((itemType === 'pet') !== (slot === 'pet')) {
-      return `Ability “${who}” holds a ${
-        itemType === 'pet' ? 'pet' : 'non-pet'
-      } catalog item in its ${slot} slot`;
-    }
-    return [];
-  });
-}
-
-/** Every problem that stops a draft saving as a class: its own rules, then its catalog grants. */
 async function saveProblems(draft: ClassDraft): Promise<string[]> {
-  return [...classDraftProblems(draft), ...(await catalogGrantProblems(draft))];
+  return [...classDraftProblems(draft), ...(await checkAbilityCatalogReferences(draft))];
 }
 
+async function checkAbilityCatalogReferences(draft: ClassDraft): Promise<string[]> {
+  const references = abilityCatalogReferences(draft);
+  const keys = [...new Set(references.map(({ key }) => key))];
+  const found = await catalogRepository.findSharedItemsByKeys(keys);
+  const types = new Map(found.map((item) => [item.key, item.itemType]));
+  return catalogItemReferenceProblems(draft, references, types);
+}
 
 /**
  * The saved key each `new:` Class Item ref became. Items are saved and reloaded in draft order,
@@ -206,10 +183,29 @@ function publishLineage(id: number, ownerUserId: string): Promise<'published' | 
   });
 }
 
-/** Versions that must survive: a scvm plays them, or the moderation record refers to them. */
-async function keptVersionIds(ops: LineageOps, ids: number[]): Promise<Set<number>> {
+/** The version has committed. A failed reload or cleanup still fails the request. */
+async function finishSave(
+  ownerUserId: string,
+  id: number,
+  input: { draft: ClassDraft; draftId?: number },
+  previousId?: number,
+): Promise<ServiceResult<SavedClassWithRefs>> {
+  const savedClass = await customClassRepository.findWithText(id);
+  if (!savedClass) {
+    throw new Error(`Class ${id} vanished right after saving`);
+  }
+  if (previousId !== undefined) {
+    await customClassRepository.deleteDraftsForClasses(ownerUserId, [previousId, id]);
+  }
+  if (input.draftId !== undefined) {
+    await customClassRepository.deleteDraft(ownerUserId, input.draftId);
+  }
+  return ok({ ...saved(savedClass), savedRefs: savedRefs(input.draft, savedClass.draft) });
+}
+
+async function replaceableUnderLock(ops: LineageOps, ids: number[]): Promise<number[]> {
   const [played, moderated] = await Promise.all([ops.playedVersionIds(ids), ops.moderatedVersionIds(ids)]);
-  return new Set([...played, ...moderated]);
+  return replaceableVersions(ids, played, moderated);
 }
 
 /**
@@ -228,14 +224,14 @@ function saveAsCurrent(id: number, draft: ClassDraft): Promise<number | null> {
     if (takenDownAt) {
       return null;
     }
-    if ((await keptVersionIds(ops, [id])).size === 0) {
+    const isReplaceable = (await replaceableUnderLock(ops, [id])).includes(id);
+    if (isReplaceable) {
       await ops.updateVersion(id, draft);
       return id;
     }
     const next = await ops.insertVersion({ ...current, status: 'active', version: current.version + 1 }, draft);
     const older = (await ops.versionIds(current.lineageId)).filter((versionId) => versionId !== next);
-    const kept = await keptVersionIds(ops, older);
-    await ops.deleteVersions(older.filter((versionId) => !kept.has(versionId)));
+    await ops.deleteVersions(await replaceableUnderLock(ops, older));
     return next;
   });
 }
@@ -249,7 +245,9 @@ function removeLineage(lineageId: string): Promise<{ archived: boolean }> {
     await ops.lockLineage(lineageId);
     const versions = await ops.versionIds(lineageId);
     await ops.removeFromPools(lineageId);
-    if ((await keptVersionIds(ops, versions)).size > 0) {
+    const replaceable = await replaceableUnderLock(ops, versions);
+    const hasRetainedVersion = replaceable.length !== versions.length;
+    if (hasRetainedVersion) {
       await ops.setStatus(lineageId, 'archived');
       return { archived: true };
     }
@@ -266,7 +264,7 @@ export function createCustomClassService(log: ServiceLogger) {
   return {
     async listMine(input: {
       session: AppSession;
-      locale: string;
+      locale: SupportedLocale;
     }): Promise<ServiceResult<OwnClassSummary[]>> {
       const ownerUserId = gmUserId(input.session);
       if (!ownerUserId) {
@@ -457,14 +455,7 @@ export function createCustomClassService(log: ServiceLogger) {
             )
           );
         }
-        const found = await customClassRepository.findWithText(id);
-        if (!found) {
-          throw new Error(`Class ${id} vanished right after saving`);
-        }
-        if (input.draftId !== undefined) {
-          await customClassRepository.deleteDraft(ownerUserId, input.draftId);
-        }
-        return ok({ ...saved(found), savedRefs: savedRefs(input.draft, found.draft) });
+        return await finishSave(ownerUserId, id, input);
       } catch (err) {
         if (isNameClash(err)) {
           return fail(nameTaken(input.draft));
@@ -496,15 +487,7 @@ export function createCustomClassService(log: ServiceLogger) {
         if (id === null) {
           return fail(classTakenDown());
         }
-        const savedClass = await customClassRepository.findWithText(id);
-        if (!savedClass) {
-          throw new Error(`Class ${id} vanished right after saving`);
-        }
-        await customClassRepository.deleteDraftsForClasses(ownerUserId, [input.id, id]);
-        if (input.draftId !== undefined) {
-          await customClassRepository.deleteDraft(ownerUserId, input.draftId);
-        }
-        return ok({ ...saved(savedClass), savedRefs: savedRefs(input.draft, savedClass.draft) });
+        return await finishSave(ownerUserId, id, input, input.id);
       } catch (err) {
         if (isNameClash(err)) {
           return fail(nameTaken(input.draft));
@@ -593,7 +576,7 @@ export function createCustomClassService(log: ServiceLogger) {
         return fail(unauthorized());
       }
       try {
-        const problems = await catalogGrantProblems(input.draft);
+        const problems = await checkAbilityCatalogReferences(input.draft);
         if (problems.length > 0) {
           return fail(draftInvalid(problems));
         }

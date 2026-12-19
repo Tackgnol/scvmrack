@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, mock, test } from 'node:test';
-import { randomSectionSeeds } from '../../src/lib/draft-seeds.js';
+import { randomSectionSeeds } from '../../src/adapters/seed-source.js';
 
 const VALID_ID = '11111111-1111-4111-8111-111111111111';
 const PARTY_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -76,6 +76,7 @@ const state = {
       .filter((i) => !i.partyId && !i.obrBinding && 'fromRandom' in i.data)
       .map((i) => ({ classId: i.data.fromRandom, userId: i.data.userId }));
   },
+  fullReads: 0,
   hydrateCalls: 0,
 };
 
@@ -116,6 +117,7 @@ function resetState(): void {
   state.generatedId = 'generated-id';
   state.fullResult = { id: VALID_ID, name: 'Hero' };
   state.updateCalls = [];
+  state.fullReads = 0;
   state.hydrateCalls = 0;
 }
 
@@ -283,9 +285,10 @@ mock.module('../../src/services/character-generation.js', {
   },
 });
 
-mock.module('../../src/lib/get-character-full.js', {
+mock.module('../../src/services/get-character-full.js', {
   namedExports: {
     getCharacterFull: async () => {
+      state.fullReads++;
       if (state.fullError) {
         throw state.fullError;
       }
@@ -303,7 +306,7 @@ mock.module('../../src/services/inventory-uses.js', {
   },
 });
 
-mock.module('../../src/lib/obr-character-access.js', {
+mock.module('../../src/services/obr-character-access-service.js', {
   namedExports: {
     hasObrPlayerCharacterAccess: async (
       characterId: string,
@@ -918,6 +921,7 @@ test('update hydrates inventory uses and persists', async () => {
   });
   assert.equal(r.ok, true);
   assert.equal(state.hydrateCalls, 1);
+  assert.equal(state.fullReads, 1);
   assert.equal(state.updateCalls.length, 1);
 });
 

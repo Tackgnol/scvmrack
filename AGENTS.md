@@ -99,12 +99,13 @@ Follow **Page → Component → Feature hook** for UI feature access. Pages pass
 backend/
 ├── src/
 │   ├── routes/          # Fastify route handlers, autoloaded under /api — THIN controllers only
+│   ├── http/            # Transport-only HTTP helpers (rate-limit config, request header parsers) — no DB/services
 │   ├── services/        # Business logic; return a stable ServiceResult (see API Layering)
 │   ├── repositories/    # ALL Prisma / external data access lives here
 │   ├── plugins/         # Fastify plugins (autoloaded); rpgtools-auth.ts = shared auth, CSRF, helmet, rate limiting
 │   ├── lib/             # Prisma client, character generation/reads, integration helpers
 │   ├── schemas/         # JSON schema validation
-│   └── types/           # TypeScript types
+│   └── types/           # Neutral TypeScript types shared across layers (e.g. parsed HTTP context)
 ├── prisma/              # Prisma schema and migrations
 ├── init/                # Raw SQL, applied in order by migrate.js
 │   ├── 01-extensions/   # PostgreSQL extensions
@@ -150,6 +151,8 @@ All backend route groups follow one layering. **Keep new endpoints in this shape
 - **Repository** (`src/repositories/*-repository.ts`) — the ONLY place that touches Prisma / external systems. No business logic.
 - **Service** (`src/services/*-service.ts`) — all logic (ownership, validation, orchestration). Returns a stable `ServiceResult<T>` (`{ ok: true, value } | { ok: false, error: ApiHttpError }`) from `src/services/result.ts`; map unexpected errors with the shared `unexpected(log, ...)` helper.
 - **Controller** (`src/routes/**/index.ts`) — thin HTTP↔service translation using `sendServiceError(reply, request, error)`: domain failures (4xx) are sent to the client; server failures (5xx) are re-thrown so the central error handler renders them and reports to Sentry.
+- **HTTP helpers** (`src/http/*.ts`) — transport-only configuration and header parsing (e.g. `limitMax`/`reportLimit` in `src/http/rate-limits.ts`, `readObrCharacterAccessHeaders` in `src/http/obr-character-access.ts`). Never import Prisma, repositories, or services from `src/http/`.
+- **Route → service context handoff** — a new route validates wire shapes with Fastify JSON schemas, reads `request.appSession`, parses any transport headers via `src/http/` into a plain neutral input type from `src/types/` (e.g. `ObrCharacterAccessContext`), and passes those plain inputs along with `request.log` to its service. Services own session, ownership, and binding checks.
 - Services accept a `ServiceLogger` (`request.log` satisfies it). Unit-test services with mocked repositories/lib; repository tests are intentionally skipped (they'd only exercise Prisma).
 
 ### Character Editing
@@ -180,7 +183,7 @@ Characters are bound to users through `characters.user_id`. Ownership transfers 
 
 ### Character Generation & Reads (TypeScript, NOT SQL)
 
-- Character generation and full-character reads are **TypeScript** in `backend/src/lib/` (`generate-character.ts`, `get-character-full.ts`), driven by a seedable ChaCha20 roller (`@tackgnol/rpg-tools-roller`) — not Postgres `random()`. Generator parity with the old SQL is a non-goal.
+- Character generation in `backend/src/lib/generate-character.ts` uses the seedable ChaCha20 roller (`@tackgnol/rpg-tools-roller`). Start full-character reads and previews in `backend/src/services/get-character-full.ts`. Generator parity with the old SQL is a non-goal.
 - Character updates go through Prisma directly (via the repository/service), not a stored procedure.
 - The legacy PL/pgSQL (`generate_character`, `get_character_full`, `update_character`) is **dead and archived** in `backend/init/_archive/`. Do not call, re-add, or "fix" it.
 - Still live in the DB: equipment fuzzy search (PostgreSQL trigram indexes), inventory helpers, and dice utils in `backend/init/03-functions/`.

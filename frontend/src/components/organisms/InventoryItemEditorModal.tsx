@@ -6,7 +6,7 @@ import { type AggregatedItem } from '@/utils/aggregateItems';
 import { type EquipmentItem } from '@/hooks/models';
 import { useCharacter } from '@/CharacterContext/CharacterContext';
 import { customStyles } from '@/theme/morkBorgTheme';
-import { MorkBorgModal } from '@components/index';
+import MorkBorgModal from '@components/molecules/modal/MorkBorgModal';
 import PanelHeading from './customItem/PanelHeading';
 import ItemIdentityHeader from './inventoryItem/ItemIdentityHeader';
 import QuantityStepper from './inventoryItem/QuantityStepper';

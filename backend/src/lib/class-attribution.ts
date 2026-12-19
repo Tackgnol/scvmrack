@@ -1,4 +1,4 @@
-import type { ClassSource } from './class-model.js';
+import type { ClassSource } from './class-enum-values.js';
 
 const COPY = {
   en: {

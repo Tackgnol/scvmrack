@@ -1,16 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router';
-import { setAnalyticsEnabled } from '@/analytics/googleAnalytics';
-import {
-    getPrivacySettings,
-    isAnalyticsAllowed,
-    savePrivacySettings,
-    type PrivacySettings,
-} from '@/privacy/privacySettings';
-import { subscribeOpenPrivacyDrawer } from '@/privacy/privacyDrawerBus';
-import { notifyPrivacyConsentChanged } from '@/privacy/privacyConsent';
+import { usePrivacyNotice } from '@/hooks/usePrivacyNotice';
 import { morkBorgColors } from '@/theme/morkBorgTheme';
 import { Box, Button, Divider, Drawer, FormControlLabel, Switch, Typography } from '@mui/material';
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 const PRIVACY_DRAWER_WIDTH = 390;
@@ -23,13 +14,8 @@ interface PrivacyNoticeDrawerProps {
 
 export function PrivacyNoticeDrawer({ openOnMount = false }: PrivacyNoticeDrawerProps) {
     const { t } = useTranslation();
-    const [savedSettings, setSavedSettings] = useState<PrivacySettings>(() => getPrivacySettings());
-    const [analyticsEnabled, setAnalyticsEnabledPreference] = useState<boolean>(
-        savedSettings.analyticsEnabled
-    );
-    const [open, setOpen] = useState<boolean>(() => openOnMount || !savedSettings.acknowledged);
-
-    const isFirstNotice = !savedSettings.acknowledged;
+    const { open, isFirstNotice, analyticsEnabled, setAnalyticsEnabledPreference, closeDrawer, savePreferences } =
+        usePrivacyNotice(openOnMount);
     const onLegalPage = useRouterState({ select: (state) => LEGAL_PATHS.includes(state.location.pathname) });
     const legalSections: string[] = [
         t('privacy.sections.storage'),
@@ -37,38 +23,6 @@ export function PrivacyNoticeDrawer({ openOnMount = false }: PrivacyNoticeDrawer
         t('privacy.sections.analytics'),
         t('privacy.sections.sensitiveData'),
     ];
-
-    const closeDrawer = () => {
-        if (isFirstNotice) {
-            return;
-        }
-
-        setOpen(false);
-    };
-
-    useEffect(() => {
-        return subscribeOpenPrivacyDrawer(() => {
-            const current = getPrivacySettings();
-            setSavedSettings(current);
-            setAnalyticsEnabledPreference(current.analyticsEnabled);
-            setOpen(true);
-        });
-    }, []);
-
-    const savePreferences = () => {
-        const nextSettings: PrivacySettings = {
-            acknowledged: true,
-            analyticsEnabled,
-        };
-
-        savePrivacySettings(nextSettings);
-        setSavedSettings(nextSettings);
-        setAnalyticsEnabled(isAnalyticsAllowed(nextSettings));
-        // Let gated first-run flows (guest character creation) react to the
-        // acknowledgement immediately rather than on the next reload.
-        notifyPrivacyConsentChanged();
-        setOpen(false);
-    };
 
     return (
         <Drawer
@@ -141,7 +95,7 @@ export function PrivacyNoticeDrawer({ openOnMount = false }: PrivacyNoticeDrawer
                         checked={analyticsEnabled}
                         onChange={(event) => setAnalyticsEnabledPreference(event.target.checked)}
                         color="secondary"
-                        inputProps={{ 'data-testid': 'analytics-switch' } as any}
+                        inputProps={{ 'data-testid': 'analytics-switch' } as React.InputHTMLAttributes<HTMLInputElement>}
                     />
                 }
                 label={

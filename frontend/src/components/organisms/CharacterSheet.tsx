@@ -1,4 +1,4 @@
-import { useCharacter } from '@/CharacterContext/CharacterContext';
+import { useSheetDetails } from '@/hooks/useCharacterStatus';
 import { Abilities } from '@/components/organisms/Abilities';
 import { StorageSection } from '@/components/organisms/StorageSection';
 import { CharacterDescriptors } from '@/components/molecules/character-descriptors/CharacterDescriptors';
@@ -16,13 +16,16 @@ import {
     ResourceRow,
     SummaryBar,
 } from '@/components';
+import { useSummaryDetailState } from '@/hooks/useSummaryDetailState';
+import SummaryDetailContent from '@/components/molecules/summary/SummaryDetailContent';
+import SummaryDetailPopper from '@/components/molecules/summary/SummaryDetailPopper';
 import { SectionAccordion } from '@/components/molecules/character/SectionAccordion';
 import { GettingBetterPanel } from '@/components/organisms/getting-better/GettingBetterPanel';
 import {
     isConsumableUseItem,
     isPetItem,
     isScrollItem,
-} from '@/hooks/useEquipmentSections';
+} from '@/utils/equipmentSections';
 import { useGettingBetterPreview } from '@/hooks/useGettingBetterPreview';
 import { customStyles } from '@/theme/morkBorgTheme';
 import { Box, Button, Typography, useMediaQuery, useTheme } from '@mui/material';
@@ -89,20 +92,19 @@ export function CharacterSheet({
     onClassLinkClick,
 }: CharacterSheetProps) {
     const { t } = useTranslation();
-    const { character, isAuthenticated, locale } = useCharacter();
+    const { id, equipment, hasBackpack, isAuthenticated, locale, summaryMetrics } = useSheetDetails();
+    const detail = useSummaryDetailState();
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
     const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
 
-    const equipment = character?.equipment ?? [];
     const hasScrolls = equipment.some(isScrollItem);
     const hasPets = equipment.some(isPetItem);
     const hasConsumables = equipment.some(isConsumableUseItem);
-    const hasBackpack = (character?.storage ?? []).length > 0;
     const defaultExpanded = readOnly || !isMobile;
     const animateImpact = stamping && !prefersReducedMotion;
     const gettingBetter = useGettingBetterPreview({
-        characterId: character?.id ?? null,
+        characterId: id ?? null,
         locale,
     });
     const gettingBetterReady = Boolean(gettingBetter.workingDraft);
@@ -139,7 +141,23 @@ export function CharacterSheet({
             ]}
         >
             <Box>
-                <SummaryBar />
+                <SummaryBar
+                    summaryMetrics={summaryMetrics}
+                    activeDetail={detail.activeDetail}
+                    onPinToggle={detail.togglePinnedDetail}
+                />
+                <SummaryDetailPopper
+                    open={detail.popperOpen}
+                    anchorEl={detail.anchorEl}
+                    accentColor={detail.popperAccent}
+                    onClickAway={detail.handleClickAway}
+                >
+                    <SummaryDetailContent
+                        activeDetail={detail.activeDetail}
+                        summaryMetrics={summaryMetrics}
+                        unknownOriginLabel={t('modifiers.computed.unknownOrigin')}
+                    />
+                </SummaryDetailPopper>
                 <ResourceRow readOnly={readOnly} />
                 <EquippedBar readOnly={readOnly} />
             </Box>
@@ -147,7 +165,7 @@ export function CharacterSheet({
                 <CharacterNameAndClass
                     onClassLinkClick={onClassLinkClick}
                     classAction={
-                        !readOnly && character?.id && !gettingBetter.isOpen ? (
+                        !readOnly && id && !gettingBetter.isOpen ? (
                             <Button
                                 data-testid="get-better-button"
                                 onClick={gettingBetter.open}
@@ -162,7 +180,7 @@ export function CharacterSheet({
                     }
                 />
             </Box>
-            {!readOnly && character?.id && (
+            {!readOnly && id && (
                 <Box className="print-hidden" sx={{ mb: 2.5 }}>
                     {gettingBetter.isOpen && (
                         <Box

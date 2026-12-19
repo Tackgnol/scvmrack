@@ -31,7 +31,7 @@ vi.mock('@owlbear-rodeo/sdk', () => ({
 
 function ComposedEnemyBoard() {
   const state = useObrEnemies({ mode: 'gm', roomId: 'qa-room' });
-  return <ObrEnemyManager {...state} bindEnemy={async () => 0} />;
+  return <ObrEnemyManager {...state} />;
 }
 
 const endpoint = '/api/parties/by-room/qa-room/enemies';

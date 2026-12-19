@@ -1,19 +1,12 @@
 import { Alert, Button } from "@mui/material";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { authHeaders, TAB_SESSION_KEY } from "@/utils/tabSession";
+import { useTabSessionActive } from "@/hooks/useTabSessionActive";
 import "./TabSessionBanner.styles.css";
 
 export function TabSessionBanner() {
   const { t } = useTranslation();
-  const active = useSyncExternalStore(
-    (onChange) => {
-      window.addEventListener(TAB_SESSION_KEY, onChange);
-      return () => window.removeEventListener(TAB_SESSION_KEY, onChange);
-    },
-    () => Boolean(authHeaders().Authorization),
-    () => false,
-  );
+  const active = useTabSessionActive();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">(
     "idle",
   );

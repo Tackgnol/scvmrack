@@ -255,7 +255,7 @@ mock.module('../../src/repositories/catalog-repository.js', {
   },
 });
 
-mock.module('../../src/lib/get-character-full.js', {
+mock.module('../../src/services/get-character-full.js', {
   namedExports: {
     getCharacterFull: async (id: string, locale: string) => {
       getFullCalls.push({ id, locale });
@@ -444,7 +444,7 @@ test('apply recomputes table-submitted derived ability values', async () => {
   assert.equal(applyCalls.length, 1);
   assert.equal(applyCalls[0].characterData.strength, 7);
   assert.equal(applyCalls[0].expectedUpdatedAt, characterRow?.updatedAt);
-  assert.equal(getFullCalls[0].locale, 'pl');
+  assert.deepEqual(getFullCalls, [{ id: characterId, locale: 'pl' }]);
 });
 
 test('preview creation requires ownership', async () => {

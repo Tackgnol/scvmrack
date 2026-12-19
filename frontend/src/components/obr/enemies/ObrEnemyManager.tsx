@@ -5,12 +5,10 @@ import EditIcon from "@mui/icons-material/Edit";
 import GpsFixedIcon from "@mui/icons-material/GpsFixed";
 import LinkIcon from "@mui/icons-material/Link";
 import RemoveIcon from "@mui/icons-material/Remove";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { rebindTokenToEnemy, type ObrEnemy } from "@/obr/enemies";
-import { cloneEnemy } from "@/obr/enemyClone";
-import { useOwlbear } from "@/obr/owlbear";
-import { useEnemyTokens } from "@/obr/useEnemyTokens";
+import type { ObrEnemy } from "@/obr/enemies";
+import { useEnemyTokenActions } from "@/obr/useEnemyTokenActions";
 import { type ObrEnemiesGmState } from "@/obr/useObrEnemies";
 import {
   EmptyEnemies,
@@ -38,69 +36,20 @@ export function ObrEnemyManager({
   saveEnemy,
   deleteEnemy,
   updateEnemyHealth,
-  bindEnemy,
-}: ObrEnemiesGmState & {
-  bindEnemy: (enemy: ObrEnemy) => Promise<number>;
-}) {
+}: ObrEnemiesGmState) {
   const { t } = useTranslation();
-  const owlbear = useOwlbear();
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingEnemy, setEditingEnemy] = useState<ObrEnemy | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const enemiesRef = useRef(enemies);
-  useEffect(() => {
-    enemiesRef.current = enemies;
-  });
-  // Names handed out to clones this session; the enemies query can lag a
-  // burst of copies, so this keeps "Skeleton 2/3/4" from colliding.
-  const cloneNamesRef = useRef<string[]>([]);
-  const copyQueueRef = useRef<Promise<void> | null>(null);
   const healthQueueRef = useRef(new Map<string, Promise<ObrEnemy>>());
 
-  async function handleClone(enemy: ObrEnemy): Promise<ObrEnemy | null> {
-    setActionError(null);
-    try {
-      const clone = cloneEnemy(enemy, [
-        ...enemiesRef.current.map((existing) => existing.name),
-        ...cloneNamesRef.current,
-      ]);
-      cloneNamesRef.current.push(clone.name);
-      return await saveEnemy(clone);
-    } catch (cloneError) {
-      setActionError(
-        enemyErrorMessage(
-          cloneError,
-          t("obr.enemies.cloneFailed", "Could not clone enemy"),
-          t,
-        ),
-      );
-      return null;
-    }
-  }
-
-  async function handleTokenCopied(enemyId: string, itemId: string) {
-    const source = enemiesRef.current.find((enemy) => enemy.id === enemyId);
-    if (!source) {
-      return;
-    }
-    const clone = await handleClone(source);
-    if (clone) {
-      await rebindTokenToEnemy(itemId, clone);
-    }
-  }
-
-  const tokensByEnemy = useEnemyTokens((enemyId, itemId) => {
-    copyQueueRef.current = (copyQueueRef.current ?? Promise.resolve())
-      .then(() => handleTokenCopied(enemyId, itemId))
-      .catch(() => {});
-  });
-
-  async function handleSelectTokens(enemy: ObrEnemy) {
-    const tokenIds = tokensByEnemy.get(enemy.id) ?? [];
-    if (tokenIds.length > 0) {
-      await owlbear.selectTokens(tokenIds);
-    }
-  }
+  const { handleBind, handleClone, tokensByEnemy, handleSelectTokens } =
+    useEnemyTokenActions({
+      enemies,
+      saveEnemy,
+      setActionError,
+      describeError: (error, fallback) => enemyErrorMessage(error, fallback, t),
+    });
 
   function openCreateForm() {
     setActionError(null);
@@ -150,44 +99,6 @@ export function ObrEnemyManager({
           t,
         ),
       );
-    }
-  }
-
-  async function handleBind(enemy: ObrEnemy) {
-    setActionError(null);
-    try {
-      const count = await bindEnemy(enemy);
-      if (count === 0) {
-        await owlbear.notify(
-          t("obr.enemies.selectTokenFirst", "Select a token on the map first"),
-          "WARNING",
-        );
-        return;
-      }
-
-      await owlbear.notify(
-        count === 1
-          ? t("obr.enemies.bindSuccessOne", "Bound {{name}} to 1 token", {
-              name: enemy.name,
-            })
-          : t(
-              "obr.enemies.bindSuccessMany",
-              "Bound {{name}} to {{count}} tokens",
-              {
-                name: enemy.name,
-                count,
-              },
-            ),
-        "SUCCESS",
-      );
-    } catch (bindError) {
-      const message = enemyErrorMessage(
-        bindError,
-        t("obr.enemies.bindFailed", "Could not bind enemy"),
-        t,
-      );
-      setActionError(message);
-      await owlbear.notify(message, "ERROR");
     }
   }
 

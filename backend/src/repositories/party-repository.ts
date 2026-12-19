@@ -55,6 +55,12 @@ export type PartyMemberRow = {
 
 export type PartyWithMembers = PartyRow & { members: PartyMemberRow[] };
 
+/** Just enough of a party to decide who may open its stream and whose presence it holds. */
+export type PartyStreamRow = {
+  ownerUserId: string;
+  members: { id: string; userId: string | null; sessionId: string | null }[];
+};
+
 /** Room-party reads and writes bound to one transaction, so a service can combine them atomically. */
 function roomOps(tx: Prisma.TransactionClient) {
   return {
@@ -164,6 +170,24 @@ export const partyRepository = {
     return rows.map((row) => {
       const { _count, ...rest } = row;
       return { ...rest, memberCount: _count.members };
+    });
+  },
+
+  /**
+   * The owner and the members' ids and ownership columns, in join order. Opening
+   * a stream needs no HP, class or timestamp, so this reads neither those nor the
+   * class versions `getPartyById` callers go on to resolve.
+   */
+  getPartyStreamRow(id: string): Promise<PartyStreamRow | null> {
+    return prisma.party.findUnique({
+      where: { id },
+      select: {
+        ownerUserId: true,
+        members: {
+          orderBy: { joinedAt: 'asc' },
+          select: { id: true, userId: true, sessionId: true },
+        },
+      },
     });
   },
 

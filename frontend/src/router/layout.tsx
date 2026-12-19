@@ -9,38 +9,11 @@ import { SessionExpiredGate } from '@components/molecules/session/SessionExpired
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { Box, Container, CssBaseline, ThemeProvider } from '@mui/material';
 import { customStyles, morkBorgTheme } from '@/theme/morkBorgTheme';
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { getPrivacySettings } from '@/privacy/privacySettings';
+import { Suspense } from 'react';
+import { PrivacyNoticeHost } from '@/components/organisms/PrivacyNoticeHost/PrivacyNoticeHost';
 import { activeLegalNotices } from '@/legal/legalNotices';
 import { LegalChangeBanner } from '@/components/organisms/LegalChangeBanner/LegalChangeBanner';
-import { subscribeOpenPrivacyDrawer } from '@/privacy/privacyDrawerBus';
 import { isPartyCharacterRoutePath, isSheetRoutePath } from '@/router/routeClassification';
-
-const PrivacyNoticeDrawer = lazy(() =>
-    import('@/components/organisms/PrivacyNoticeDrawer').then((m) => ({
-        default: m.PrivacyNoticeDrawer,
-    }))
-);
-
-function PrivacyNoticeHost() {
-    const [loadReason, setLoadReason] = useState<'initial' | 'request' | null>(() =>
-        getPrivacySettings().acknowledged ? null : 'initial'
-    );
-
-    useEffect(() => {
-        return subscribeOpenPrivacyDrawer(() => setLoadReason('request'));
-    }, []);
-
-    if (!loadReason) {
-        return null;
-    }
-
-    return (
-        <Suspense fallback={null}>
-            <PrivacyNoticeDrawer openOnMount={loadReason === 'request'} />
-        </Suspense>
-    );
-}
 
 export function RootLayout() {
     const pathname = useRouterState({

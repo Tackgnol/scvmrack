@@ -2,7 +2,7 @@
 
 [HTTP index](operation-index.md) · [Domain glossary](../../CONTEXT.md) · [Versioning decision](../adr/0001-custom-class-versioning.md) · [Owlbear screen map](../owlbear-character-route-screen-states.md)
 
-This is the behavior deployed by [pipeline 391](https://ci.rpgtools.co/repos/10/pipeline/391) at `a5cded13372a3b099d3909a1c2fad9b20fc83922`. The [follow-ups](#ownership-questions) are proposals. Start at the operation below and use the index for the exact route declaration and client request.
+This guide follows the RPG-416 review stack. Start at the operation below and use the index for the exact route declaration and client request. See [entry points and regression tests](#entry-points-and-regression-tests) for the corresponding checks.
 
 | When investigating… | Start here | Source of truth after success |
 |---|---|---|
@@ -21,10 +21,10 @@ This is the behavior deployed by [pipeline 391](https://ci.rpgtools.co/repos/10/
 
 | Entry | Write and response | Reconciliation and failure |
 |---|---|---|
-| Browser sign-in through `loginUrl` | Logto returns to the shared-auth callback. [onLinkAccount](../../backend/src/plugins/rpgtools-auth.ts) updates all characters owned by the linked anonymous user to the new user ID via Prisma. | [synchronizeOwnershipScope](../../frontend/src/auth/ownershipScope.ts) ignores an unresolved user, records the first resolved identity and on change clears the remembered selection and resets non-auth queries. The [callback reporter](../../backend/src/plugins/auth-error-reporting.ts) observes failed redirects. |
-| Owlbear player signs in | [useObrSession](../../frontend/src/obr/useObrSession.ts) starts `signInViaObrPopup`. [ObrAuthDonePage](../../frontend/src/pages/ObrAuthDonePage.tsx) inspects `authKeys.obrHandoff(handoffId)` for approval. Shared auth redeems the handoff. | Confirm tab session, clear redirect state, invalidate session, `obrKeys.all` and `partyKeys.obrRooms()`. Abort on cancellation. Identity mismatch or a changed token on failure triggers session discard. |
-| Player opens the full sheet | [useOpenInScvmrack](../../frontend/src/obr/useOpenInScvmrack.ts) starts a tab exchange. [ObrOpenPage](../../frontend/src/pages/ObrOpenPage.tsx) checks the receiving session against the transferred user. | Refresh the session after acceptance. A different account requires explicit reconciliation. A tab exchange does not by itself transfer a character. |
-| Claim code versus Owlbear assignment | The shared-auth `db` adapter reads and updates characters and stores claim codes. The [room assignment service](../../backend/src/services/obr-assignment-service.ts) instead resolves a specific player binding in a room transaction. | Code issue and redemption have no direct SPA call. For panel restoration see [Owlbear](#owlbear). |
+| Browser sign-in through `loginUrl` | Logto returns to the shared-auth callback. [linkAnonymousAccount](../../backend/src/services/account-link-service.ts) skips equal IDs and delegates the ownership transfer to [accountLinkRepository](../../backend/src/repositories/account-link-repository.ts). A failed transfer rejects the callback. | [synchronizeOwnershipScope](../../frontend/src/auth/ownershipScope.ts) ignores an unresolved user, records the first resolved identity and on change clears the remembered selection and resets non-auth queries. The [callback reporter](../../backend/src/plugins/auth-error-reporting.ts) observes failed redirects. |
+| Owlbear player signs in | [useObrSession](../../frontend/src/obr/useObrSession.ts) starts `signInViaObrPopup`. [useObrApproval](../../frontend/src/hooks/useObrApproval.ts) inspects `authKeys.obrHandoff(handoffId)` for approval. Shared auth redeems the handoff. | Confirm tab session, clear redirect state, invalidate session, `obrKeys.all` and `partyKeys.obrRooms()`. Abort on cancellation. Identity mismatch or a changed token on failure triggers session discard. |
+| Player opens the full sheet | [useOpenInScvmrack](../../frontend/src/obr/useOpenInScvmrack.ts) starts a tab exchange. [useObrOpen](../../frontend/src/hooks/useObrOpen.ts) checks the receiving session against the transferred user. | Refresh the session after acceptance. A different account requires explicit reconciliation. A tab exchange does not by itself transfer a character. |
+| Claim code versus Owlbear assignment | The [shared-auth persistence adapter](../../backend/src/repositories/shared-auth-persistence.ts) reads and updates characters and stores claim codes. The [room assignment service](../../backend/src/services/obr-assignment-service.ts) instead resolves a specific player binding in a room transaction. | Code issue and redemption have no direct SPA call. For panel restoration see [Owlbear](#owlbear). |
 
 ## Creation
 
@@ -68,10 +68,12 @@ sequenceDiagram
     E->>S: PATCH B with a new saveId
 ```
 
-[PATCH](../../backend/src/routes/characters/index.ts#L386) → `createCharacterService.update` → [characterRepository.update](../../backend/src/repositories/character-repository.ts#L199). The transaction checks the expected version when supplied. A replay skips the second [party announcement](../../backend/src/services/character-events.ts). [getCharacterFull](../../backend/src/lib/get-character-full.ts) returns the localized sheet. The editor marks other locales stale, protects a newer cached copy when the queue is empty and avoids a competing detail GET on ordinary success.
+Previously the sheet loader read catalogs while calculating modifiers. Now [getCharacterFull](../../backend/src/services/get-character-full.ts) returns null for a missing saved row. Reads, PATCH replies and Getting Better use the same loader. Drafts supply their own row to `hydrateCharacterRow` without a character lookup. The service batches inventory, ability tables, pinned class and modifier reads in parallel, loads localized text and requests only missing modifier labels. [Sheet assembly](../../backend/src/lib/sheet-assembly.ts) normalizes stored and PATCH inputs, resolves inventory and abilities, calculates encumbrance and difficulty ratings and preserves authored labels. A failed batch rejects hydration and the caller maps the failure. See `get-character-full.test.ts` and `useCharacterEditor.test.ts`.
+
+[PATCH](../../backend/src/routes/characters/index.ts#L386) → `createCharacterService.update` → [characterRepository.update](../../backend/src/repositories/character-repository.ts#L199). The transaction checks the expected version when supplied. A replay skips the second [party announcement](../../backend/src/services/character-events.ts). [getCharacterFull](../../backend/src/services/get-character-full.ts) returns the localized sheet. The editor marks other locales stale, protects a newer cached copy when the queue is empty and avoids a competing detail GET on ordinary success.
 
 - Network or 5xx failures retain the exact request through bounded retries and manual Retry. A 401 holds it for explicit recovery. A 429 does not enter the automatic retry loop.
-- A 409 clears and halts the queue before marking the detail stale. Replaying a positional edit against reordered inventory would change the wrong item. A 404 also halts and clears. [Navigation](../../frontend/src/hooks/useCharacterNavigationGuard.ts) uses `flushBeforeLeaving`. Unmount flushes the debounce.
+- A 409 clears and halts the queue before marking the detail stale. Replaying a positional edit against reordered inventory would change the wrong item. A 404 also halts and clears. [Navigation](../../frontend/src/router/useCharacterNavigationGuard.ts) uses `flushBeforeLeaving`. Unmount flushes the debounce.
 - [Editor tests](../../frontend/test/unit/hooks/useCharacterEditor.test.ts) exercise lost-response replay, mid-flight edits, reordered inventory and a failed navigation flush. [RPG-311](https://linear.app/rpgtoolsco/issue/RPG-311) tracks queue ownership.
 
 ## Getting Better
@@ -120,8 +122,9 @@ sequenceDiagram
     end
 ```
 
-[My classes](../../frontend/src/components/organisms/classes/RemovalDialog/RemovalDialog.tsx), the [saved class prompt](../../frontend/src/components/organisms/class-creator/SavedClassCreator/SavedClassCreator.tsx) and the [editor](../../frontend/src/components/organisms/class-creator/ClassCreator/ClassCreator.tsx) use [useDiscardClassDraft](../../frontend/src/features/classes/useDiscardClassDraft.ts). The page supplies navigation callbacks. Removing a class uses a separate mutation.
+[My classes](../../frontend/src/components/organisms/classes/RemovalDialog/RemovalDialog.tsx), the [saved class prompt](../../frontend/src/components/organisms/class-creator/SavedClassCreator/SavedClassCreator.tsx) and the [editor](../../frontend/src/components/organisms/class-creator/ClassCreator/ClassCreator.tsx) use [useDiscardClassDraft](../../frontend/src/features/classes/useDiscardClassDraft.ts). The page supplies navigation callbacks. Removing a class uses a separate mutation. Deleting an unused saved class can leave a standalone draft. Archiving retains the lineage. Only an explicit discard removes that private work.
 
+- The DELETE route passes the session and draft ID to `deleteDraft`. The service rejects a missing or anonymous GM (401). One repository DELETE matches both owner and ID. A match returns 204, a miss returns 404 even for another owner, and an unexpected storage failure returns 500 (`CLASS_DRAFT_DELETE_FAILED`).
 - The editor waits for its pending write and uses the returned ID. While discarding, the timer, queued edits and unmount flush cannot start another write. A stale revision must be resolved first. A 429 stops automatic retries of that revision.
 - A failed DELETE leaves the server record and local recovery copy available for another attempt. Autosave resumes any queued edit against the latest returned revision. A 404 with `DRAFT_NOT_FOUND` means the draft is already gone. If the session expires during a write, the last edit of an existing draft is kept against the server revision. Reopening restores it only if the revision still matches. A first POST that never returned an ID has no server record to attach a recovery copy to.
 - After DELETE commits, the operation clears the browser copy, removes the exact detail, cancels an outstanding list read and filters that draft from the cached list. The editor resets its content and undo history before the operation invalidates the exact list and awaits active readers. A failed refresh offers a list-only retry or Close. Class details, other draft details and creation permission stay untouched.
@@ -129,7 +132,15 @@ sequenceDiagram
 
 [Autosave tests](../../frontend/test/unit/classCreator/useDraftAutosave.test.ts) cover write ordering and recovery. [Navigation tests](../../frontend/test/browser/pages/ClassManagementNavigation.test.tsx) check the prompt, cache and URL after deferred requests settle.
 
+### Catalog reads
+
+Previously the language rules fetched their own rows. Now the [translation service](../../backend/src/services/class-translations.ts) loads one batch for class lists and pools. [Selection](../../backend/src/lib/class-translations.ts) keeps the input order, prefers the requested locale, then the authored language if the class lacks that locale, then the stored name or a null description. Sheets and improvements request only missing keys on the second pass. Catalog errors propagate to the calling operation without a partial result.
+
 ### Save and publication
+
+The PUT route passes the session, class ID, draft and optional draft ID to `update`. After validation and owner, latest, takedown and archive checks, `saveAsCurrent` locks the lineage then the version and rechecks takedown. A played or reported version forks. New rolls follow the latest version and existing sheets keep their IDs. An unused, unreported version changes in place. Pruning runs in the same transaction. A rollback skips cleanup.
+
+Both POST and PUT call `finishSave` **after commit**. It reloads the version, clears linked drafts for both IDs on PUT, then discards the supplied draft if present. All deletes are owner-scoped. A missing draft is harmless. An unexpected reload or cleanup error stops the sequence and returns 500 (`CLASS_SAVE_FAILED`). The version and earlier deletes remain committed. The client skips success reconciliation, so check the saved class before retrying.
 
 [Class actions](../../frontend/src/features/classes/useClassActions.ts) call the typed client. A confirmed write schedules active readers to refresh and marks inactive ones stale. A failed refresh never repeats the write. Failed mutations leave the UI open for correction or retry. Late saves check the current account before writing any data. Only a mounted editor with no newer edits navigates.
 
@@ -151,7 +162,7 @@ A GM changes [ClassPoolPanel](../../frontend/src/components/organisms/class-pool
 
 ## Membership and live updates
 
-[JoinPartyPage](../../frontend/src/pages/JoinPartyPage.tsx) reads `partyKeys.invite(token)` and joins with an existing character. [PartyPage](../../frontend/src/pages/PartyPage.tsx) reads `partyKeys.detail(id)`. [usePartyRepository](../../frontend/src/hooks/usePartyRepository.ts) and [party.ts](../../frontend/src/api/party.ts) handle mutations. [party-service](../../backend/src/services/party-service.ts) reads [partyRepository](../../backend/src/repositories/party-repository.ts) and coordinates seat changes with [party-membership](../../backend/src/services/party-membership.ts).
+[useJoinPartyFlow](../../frontend/src/features/party/useJoinPartyFlow.ts) reads the invite and eligible sheets. [usePartyManagement](../../frontend/src/features/party/usePartyManagement.ts) owns the GM detail and subscription. [usePartyCharacterMembership](../../frontend/src/features/party/usePartyCharacterMembership.ts) waits for settled auth and fresh evidence of loss. It clears only the matching party ID before the page leaves the party URL. An offline failure leaves membership intact and offers retry. [usePartyRepository](../../frontend/src/hooks/usePartyRepository.ts) and [party.ts](../../frontend/src/api/party.ts) handle mutations. [party-service](../../backend/src/services/party-service.ts) reads [partyRepository](../../backend/src/repositories/party-repository.ts) and coordinates seat changes with [party-membership](../../backend/src/services/party-membership.ts).
 
 | Actor | Change | Response and recovery |
 |---|---|---|
@@ -169,8 +180,8 @@ sequenceDiagram
     participant B as Party bus
     participant Q as Query cache
     H->>R: GET party stream with session
-    R->>S: getParty(id)
-    S-->>R: Role and hydrated party members
+    R->>S: openStream(session, id)
+    S-->>R: Authorized viewer and own member ID, if any
     R->>B: Subscribe and take presence snapshot
     R-->>H: SSE open and snapshot
     H->>Q: Invalidate roster and detail
@@ -191,9 +202,26 @@ sequenceDiagram
     end
 ```
 
-[The stream handler](../../backend/src/routes/parties/index.ts#L322) calls `getParty` before taking over the response. It selects the owned member for presence, writes a heartbeat every 25 seconds and cleans up subscriptions and presence on disconnect. The [party bus](../../backend/src/plugins/party-bus.ts) is process-local. Recovery relies on fresh reads and a presence snapshot. There is no durable event replay here.
+[The stream handler](../../backend/src/routes/parties/index.ts#L322) calls `openStream` before taking over the response. The repository reads the owner and ordered member identifiers once. The service denies strangers and selects the owned member for player presence. The route writes a heartbeat every 25 seconds and cleans up subscriptions and presence on disconnect. The [party bus](../../backend/src/plugins/party-bus.ts) is process-local. Recovery relies on fresh reads and a presence snapshot. There is no durable event replay here.
 
-[usePartyStream](../../frontend/src/hooks/usePartyStream.ts) opens a credentialed fetch stream. A transport error permits reconnect. An unsuccessful or wrong-content-type open stops it. `party.closed` aborts. Join, leave and kick events refresh the roster and affected detail. Link rotation refreshes roster data. Presence changes update local state. [Stream tests](../../frontend/test/unit/hooks/usePartyStream.test.ts) distinguish first open from reopen, assert fatal opens stop, and verify that the generic hook leaves Owlbear keys to consumers.
+[usePartyStream](../../frontend/src/hooks/usePartyStream.ts) opens a credentialed fetch stream. A transport error or unexpected end of stream permits reconnect. An unsuccessful or wrong-content-type open stops it. `party.closed` aborts. Join, leave and kick events refresh the roster and affected detail. Link rotation refreshes roster data. Presence changes update local state. [Stream tests](../../frontend/test/unit/hooks/usePartyStream.test.ts) distinguish first open from reopen, assert fatal opens stop, and verify that the generic hook leaves Owlbear keys to consumers.
+
+### Event-to-cache ownership matrix
+
+| Event or trigger | Owner / source | Target query keys | Locale scope | Refresh policy | Cleanup and concurrency guards |
+|---|---|---|---|---|---|
+| Stream open (initial `onopen`) | `usePartyStream` | `partyKeys.roster()`, `partyKeys.detail(partyId)`; OBR consumer: `obrKeys.roomCards(roomId)`, `obrKeys.participation(roomId)` | Locale-neutral (party/participation); active locale (OBR cards) | Explicit invalidation + `onChanged`/`onRosterChanged` | Duplicate `onopen` while already open is ignored; aborted/prior-party/prior-account callbacks are discarded |
+| Stream reconnect (`onopen` after disconnect) | `usePartyStream` | `partyKeys.roster()`, `partyKeys.detail(partyId)`, member details via `markCharacterRemoteUpdate`; OBR consumer: `obrKeys.roomCards(roomId)`, `obrKeys.participation(roomId)` | All locales for member details | Explicit invalidation for roster/detail and idle member details; stale-on-next-read (`refetchType: 'none'`) for any character with active editor edits | Deduplicated member IDs from cached party detail + `memberIds`; single reconnect pass per drop |
+| `character.updated` | `usePartyStream` | Character detail (`['get','/api/characters/{id}',...]`) via `markCharacterRemoteUpdate`; OBR consumer: `obrKeys.roomCards(roomId)` via `onChanged` | Every locale (`en`, `pl`) | Active refetch when idle; stale-on-next-read (`refetchType: 'none'`) while `useCharacterEditor` holds queued or in-flight patches | Never invalidates `partyKeys.detail`, `partyKeys.roster()`, or `obrKeys.participation(roomId)` |
+| `character.joined` / `character.left` / `character.kicked` | `usePartyStream` | `partyKeys.roster()`, `partyKeys.detail(partyId)`, affected character detail; OBR consumer: `obrKeys.roomCards(roomId)`, `obrKeys.participation(roomId)` | All locales for affected character | Explicit invalidation (respecting active editor guard for character detail) | Ignored if stream is aborted or switched; confirmed membership remains server-owned |
+| `party.linkRotated` | `usePartyStream` | `partyKeys.roster()`, `partyKeys.detail(partyId)`; OBR consumer: `obrKeys.roomCards(roomId)`, `obrKeys.participation(roomId)` | Locale-neutral | Explicit invalidation | Does not invalidate character details |
+| `party.closed` | `usePartyStream` | `partyKeys.roster()`, `partyKeys.detail(partyId)`; OBR consumer: `obrKeys.roomCards(roomId)`, `obrKeys.participation(roomId)` | Locale-neutral | Explicit invalidation + `onClosed`, then abort stream | Marks stream `closed` and aborts so no reconnect loop starts |
+| Room switch / reassignment | `useObrRosterCards` + `usePartyStream` | `obrKeys.participation(roomId)`, `obrKeys.bindings(roomId)`, `obrKeys.roomCards(roomId)` | Active locale for card sets | Prior room's stream aborts on `roomId`/`partyId` change; stale in-flight mutations/cleanups and stream callbacks for the prior room are discarded | Each room visit has its own identity, even after switching back. Leaving a room clears transient action and cleanup state. |
+| Confirmed membership loss | `usePartyCharacterMembership` → `clearStalePartyMembership` | Cached `characterDetailKey(characterId, locale)` across `en` and `pl` | All cached locales | Clears `partyId` to `null` only when `cached.partyId === expectedPartyId`; never refetches | Wait for settled auth and a fresh response for this visit. A 404 or an exact-party roster missing the character confirms loss. Ignore pending auth, transient errors and stale responses. |
+
+Each mounted GM management view, player sheet pill or authorized Owlbear roster owns one stream. Tabs subscribe independently. A change of account, tab credentials, party, active player sheet or Owlbear room retires the previous stream. A duplicate open does nothing. Only a drop followed by an open triggers reconnect work.
+
+The shared editor registers a read of its live queues with the character cache for its QueryClient. Enqueuing a patch cancels an older GET before writing optimistically. A remote notification while saving leaves the PATCH response and conflict handling in charge of reconciliation. A different QueryClient can still refresh the same character independently.
 
 ## Owlbear
 
@@ -207,17 +235,17 @@ Use the [screen map](../owlbear-character-route-screen-states.md) for role selec
 
 [Owlbear integration tests](../../backend/tests/integration-be/src/owlbear-table.integration.test.ts) cover atomic seat and binding removal, replay, deliberate rejoin, room-scoped updates, a full-sheet save after removal, and single-use handoff and exchange.
 
-## Ownership questions
+## Entry points and regression tests
 
-These are follow-ups from [RPG-416](https://linear.app/rpgtoolsco/issue/RPG-416). The implementation above is the baseline.
+Both the web app and standalone Owlbear entry mount [CoreProviders](../../frontend/src/CoreProviders.tsx). The [session route provider](../../frontend/src/router/SessionRouteProvider.tsx) observes history. The character provider creates one editor for that root. The header reads save status and the sheet reads display data through [narrow hooks](../../frontend/src/hooks/useCharacterStatus.ts). Neither stores another copy of the server response.
 
-| Current example | Where the decision belongs on the roadmap |
-|---|---|
-| Version retention and cleanup cross service and transaction boundaries | [RPG-423](https://linear.app/rpgtoolsco/issue/RPG-423) |
-| [Catalog reads](../../backend/src/repositories/catalog-repository.ts) and language selection feed both previews and saved sheet hydration | [RPG-424](https://linear.app/rpgtoolsco/issue/RPG-424), [RPG-425](https://linear.app/rpgtoolsco/issue/RPG-425) |
-| Stream open loads a full party to select IDs. A roster change can refresh party and room queries through separate callbacks | [RPG-426](https://linear.app/rpgtoolsco/issue/RPG-426), [RPG-427](https://linear.app/rpgtoolsco/issue/RPG-427) |
-| Account linking and claim adapters touch Prisma inside the plugin | [RPG-428](https://linear.app/rpgtoolsco/issue/RPG-428) |
-| The [tunnel](../../backend/src/routes/tunnel.ts) both checks the envelope and forwards it. [Owlbear access](../../backend/src/lib/obr-character-access.ts) influences several sheet operations | [RPG-429](https://linear.app/rpgtoolsco/issue/RPG-429), [RPG-431](https://linear.app/rpgtoolsco/issue/RPG-431) |
-| The editor owns retries while other sheet writers can also replace the cached character | [RPG-311](https://linear.app/rpgtoolsco/issue/RPG-311), [RPG-425](https://linear.app/rpgtoolsco/issue/RPG-425) |
+| Journey | Success and recovery | Regression tests |
+|---|---|---|
+| Session and account link | Reassign the anonymous owner's characters once. Propagate a failed transfer and discard mismatched handoffs. | [Link](../../backend/tests/unit-be/account-link-service.test.ts), [transfer](../../frontend/test/unit/obr/useObrOpen.test.tsx), [browser](../../backend/tests/e2e/tests/authed/obr-auth-lifecycle.spec.ts) |
+| Creation and hydration | Resolve the class pool for the current scope. Hydrate only the selected version. Recheck a removed choice and retain recoverable drafts. | [Creation](../../backend/tests/unit-be/character-draft-service.test.ts), [EN and PL assembly](../../backend/tests/unit-be/sheet-assembly.test.ts) |
+| Sheet and improvement | Flush before leaving. Keep failed edits available for recovery. A stale improvement cannot overwrite a newer sheet. | [Navigation](../../frontend/test/unit/hooks/useCharacterNavigationGuard.test.ts), [improvement](../../backend/tests/unit-be/character-improvement-service.test.ts) |
+| Class save and party pool | Keep referenced versions under lock. Surface a failed cleanup after commit. Reject unavailable pool entries. | [Saves](../../backend/tests/unit-be/custom-class-service.test.ts), [pool](../../backend/tests/unit-be/party-class-pool-service.test.ts) |
+| Stream and room | Authorize before takeover. Refetch on reconnect and ignore previous rooms. | [Authorization](../../backend/tests/unit-be/party-stream-service.test.ts), [membership](../../frontend/test/browser/pages/PartyCharacterPage.test.tsx), [room](../../frontend/test/unit/obr/useObrRosterCards.test.tsx) |
+| Monitoring | Validate the project against the configured list before sending once. A refused envelope never reaches the adapter. | [Service](../../backend/tests/unit-be/monitoring-service.test.ts), [route](../../backend/tests/unit-be/tunnel-route.test.ts) |
 
-[Proposed ADR 0002](../adr/0002-operation-ownership.md) · [Decision review](https://linear.app/rpgtoolsco/issue/RPG-418) · [Dependency checks](https://linear.app/rpgtoolsco/issue/RPG-419) · [CI baseline](https://linear.app/rpgtoolsco/issue/RPG-420)
+[ADR 0002](../adr/0002-operation-ownership.md) · [Local dependency checks](architecture-check.md) · [RPG-416](https://linear.app/rpgtoolsco/issue/RPG-416)

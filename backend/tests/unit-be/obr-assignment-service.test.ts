@@ -96,7 +96,7 @@ mock.module('../../src/repositories/character-repository.js', {
   },
 });
 
-mock.module('../../src/lib/get-character-full.js', {
+mock.module('../../src/services/get-character-full.js', {
   namedExports: {
     getCharacterFull: async (characterId: string, locale: string) => {
       state.fullCalls.push({ characterId, locale });

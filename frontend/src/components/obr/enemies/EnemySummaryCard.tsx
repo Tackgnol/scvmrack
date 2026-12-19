@@ -1,11 +1,10 @@
 import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  isFullObrEnemy,
   resolveEnemyStatus,
   translateEnemyStatusLabel,
-  type ObrEnemyView,
-} from "@/obr/enemies";
+} from "@tackgnol/rpgtools-owlbear";
+import type { ObrEnemyView, ObrEnemy } from "@/obr/enemies";
 import {
   EnemyActionRow,
   EnemyCard,
@@ -234,4 +233,15 @@ function clampHealth(value: number): number {
   }
 
   return Math.min(100, Math.max(0, Math.round(value)));
+}
+
+function isFullObrEnemy(enemy: ObrEnemyView): enemy is ObrEnemy {
+  return (
+    "maxHealth" in enemy &&
+    "morale" in enemy &&
+    "attacks" in enemy &&
+    "specials" in enemy &&
+    "loot" in enemy &&
+    "statuses" in enemy
+  );
 }

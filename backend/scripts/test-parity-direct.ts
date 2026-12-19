@@ -12,7 +12,7 @@
  */
 import 'dotenv/config';
 import prisma from '../src/lib/prisma.js';
-import { getCharacterFull } from '../src/lib/get-character-full.js';
+import { getCharacterFull } from '../src/services/get-character-full.js';
 import { camelCaseJsonbFields } from '../src/utils.js';
 
 type AnyRecord = Record<string, unknown>;

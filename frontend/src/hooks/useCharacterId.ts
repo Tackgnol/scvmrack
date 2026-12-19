@@ -1,5 +1,4 @@
-import {appHistory} from '@/router/history';
-import {getCurrentCharacterIdParam, setCurrentCharacterIdParam} from '@/router/navigation';
+import {useSessionNavigation} from '@/hooks/useSessionNavigation';
 import {
     readRememberedCharacterId,
     writeRememberedCharacterId,
@@ -7,16 +6,16 @@ import {
 import {useCallback, useEffect, useRef, useState} from 'react';
 
 export function useCharacterId() {
-    const [characterId, setInternalCharacterId] = useState<string | null>(() => getCurrentCharacterIdParam());
+    const { getSelectedId, subscribeToSelection, onSelect } = useSessionNavigation();
+    const [characterId, setInternalCharacterId] = useState<string | null>(() => getSelectedId());
     const [lastCharacterId, setLastCharacterId] = useState<string | null>(() => {
-        const current = getCurrentCharacterIdParam();
+        const current = getSelectedId();
         return current || readRememberedCharacterId();
     });
     const characterIdRef = useRef(characterId);
 
     useEffect(() => {
-        return appHistory.subscribe(() => {
-            const nextId = getCurrentCharacterIdParam();
+        return subscribeToSelection((nextId) => {
             if (characterIdRef.current !== nextId) {
                 characterIdRef.current = nextId;
                 setInternalCharacterId(nextId);
@@ -31,7 +30,7 @@ export function useCharacterId() {
                 });
             }
         });
-    }, []);
+    }, [subscribeToSelection]);
 
     const setCharacterId = useCallback(async (id: string | null, options?: { ignoreBlocker?: boolean }) => {
         if (id === characterIdRef.current) {
@@ -41,8 +40,8 @@ export function useCharacterId() {
         setInternalCharacterId(id);
         setLastCharacterId(id);
         writeRememberedCharacterId(id);
-        await setCurrentCharacterIdParam(id, options);
-    }, []);
+        await onSelect(id, options);
+    }, [onSelect]);
 
     return {
         characterId,

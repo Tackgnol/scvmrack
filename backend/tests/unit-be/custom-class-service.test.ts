@@ -17,12 +17,21 @@ mock.module('../../src/repositories/creation-ban-repository.js', {
 });
 mock.module('../../src/repositories/catalog-repository.js', {
   namedExports: {
-    catalogRepository: { findSharedItemsByKeys: async () => sharedItems },
+    catalogRepository: {
+      findSharedItemsByKeys: async () => sharedItems,
+      findTranslationsMultiLocale: async () => {
+        throw new Error('catalog unavailable');
+      },
+    },
+  },
+});
+mock.module('../../src/adapters/seed-source.js', {
+  namedExports: {
+    randomSectionSeeds: () => ({}),
   },
 });
 mock.module('../../src/lib/draft-seeds.js', {
   namedExports: {
-    randomSectionSeeds: () => ({}),
     seededRollerFor: () => ({}),
   },
 });
@@ -40,6 +49,7 @@ const repo = {
     playingCount: number;
     draft: ClassDraft;
   },
+  failCleanup: false,
   createThrows: null as unknown,
   created: [] as Array<{ owner: string; draft: ClassDraft }>,
   updated: [] as Array<{ id: number; draft: ClassDraft }>,
@@ -150,7 +160,7 @@ mock.module('../../src/repositories/custom-class-repository.js', {
       }),
       findLatestWithText: async () => repo.detail && { source: 'user', ...(repo.detail as object) },
       isVisibleToPartyMember: async () => false,
-      listOwned: async () => [],
+      listOwned: async () => [{ nameKey: 'n', descriptionKey: null, languages: ['en'] }],
       deleteDraftsUpdatedBefore: async () => {},
       listDrafts: async () => repo.drafts,
       getDraft: async (_owner: string, id: number) =>
@@ -186,6 +196,9 @@ mock.module('../../src/repositories/custom-class-repository.js', {
         return draft;
       },
       deleteDraft: async (_owner: string, id: number) => {
+        if (repo.failCleanup) {
+          throw new Error('draft cleanup failed');
+        }
         const index = repo.drafts.findIndex((draft) => draft.id === id);
         if (index < 0) {
           return false;
@@ -214,7 +227,7 @@ mock.module('../../src/lib/generate-character.js', {
     },
   },
 });
-mock.module('../../src/lib/get-character-full.js', {
+mock.module('../../src/services/get-character-full.js', {
   namedExports: {
     hydrateCharacterRow: async (row: Record<string, unknown>) => ({
       ...row,
@@ -240,6 +253,7 @@ beforeEach(() => {
   sharedItems = [];
   repo.owned = 0;
   repo.found = null;
+  repo.failCleanup = false;
   repo.createThrows = null;
   repo.created = [];
   repo.updated = [];
@@ -259,6 +273,13 @@ beforeEach(() => {
     takenDownMidSave: false,
     writes: [],
   });
+});
+
+test('a failed class catalog read follows the list error contract', async () => {
+  const result = await service.listMine({ session: GM, locale: 'pl' });
+  assert.ok(!result.ok);
+  assert.equal(result.error.statusCode, 500);
+  assert.equal(result.error.code, 'CLASS_LIST_FAILED');
 });
 
 test('a GM saves a complete class as their own', async () => {
@@ -295,6 +316,27 @@ test('saving discards the autosaved draft it completes and returns each new item
   assert.equal(result.ok, true, JSON.stringify(!result.ok && result.error));
   assert.deepEqual(repo.drafts, []);
   assert.deepEqual(result.ok && Object.keys(result.value.savedRefs), ['new:hook']);
+});
+
+test('a failed class write preserves the draft and a cleanup error leaves the committed class', async () => {
+  const draft = ready();
+  const autosave = await service.saveDraft({ session: GM, classId: null, draft });
+  assert.ok(autosave.ok);
+  const input = { session: GM, draft, draftId: autosave.value.id };
+  repo.createThrows = new Error('write failed');
+  const failed = await service.create(input);
+  assert.equal(!failed.ok && failed.error.code, 'CLASS_SAVE_FAILED');
+  assert.equal(repo.created.length, 0);
+  assert.equal(repo.drafts.length, 1);
+
+  repo.createThrows = null;
+  repo.failCleanup = true;
+  const cleanup = await service.create(input);
+  assert.equal(!cleanup.ok && cleanup.error.code, 'CLASS_SAVE_FAILED');
+  assert.equal(repo.created.length, 1);
+  assert.equal(repo.drafts.length, 1);
+  const discard = await service.deleteDraft({ session: GM, id: input.draftId });
+  assert.equal(!discard.ok && discard.error.code, 'CLASS_DRAFT_DELETE_FAILED');
 });
 
 test('a creation ban rejects new drafts and saved classes but keeps owned edits and publishing', async () => {
@@ -482,6 +524,36 @@ test('saving a class drops leftover drafts linked to it', async () => {
   assert.equal(result.ok, true);
   assert.deepEqual(repo.drafts.map((draft) => draft.classId), [null]);
 });
+test('an archived latest version rejects edits without consuming the draft', async () => {
+  repo.found = {
+    id: 7, lineageId: 'l', ownerUserId: GM.user.id, version: 3, status: 'archived',
+    takenDownAt: null, isLatest: true, playingCount: 1, draft: ready(),
+  };
+  const draft = await service.saveDraft({ session: GM, classId: null, draft: ready() });
+  assert.ok(draft.ok);
+  const result = await service.update({ session: GM, id: 7, draft: ready(), draftId: draft.value.id });
+  assert.ok(!result.ok);
+  assert.equal(result.error.statusCode, 409);
+  assert.equal(result.error.code, 'CLASS_ARCHIVED');
+  assert.equal(repo.updated.length + repo.versioned.length, 0);
+  assert.equal(repo.drafts.length, 1);
+});
+
+test('a played edit clears linked drafts before explicit cleanup fails', async () => {
+  repo.found = {
+    id: 7, lineageId: 'l', ownerUserId: GM.user.id, version: 3, status: 'active',
+    takenDownAt: null, isLatest: true, playingCount: 1, draft: ready(),
+  };
+  const linked = await service.saveDraft({ session: GM, classId: 7, draft: ready() });
+  const explicit = await service.saveDraft({ session: GM, classId: null, draft: ready() });
+  assert.ok(linked.ok && explicit.ok);
+  repo.failCleanup = true;
+  const result = await service.update({ session: GM, id: 7, draft: ready(), draftId: explicit.value.id });
+  assert.equal(!result.ok && result.error.code, 'CLASS_SAVE_FAILED');
+  assert.equal(repo.found.version, 4);
+  assert.deepEqual(repo.drafts.map((draft) => draft.id), [explicit.value.id]);
+});
+
 test('publishing refuses a class taken down after the request was checked', async () => {
   lineage.takenDownMidSave = true;
   const refused = await service.setVisibility({ session: GM, id: 7, visibility: 'public' });

@@ -167,19 +167,30 @@ describe("PartyPage", () => {
       .toBeVisible();
   });
 
-  it("refetches every member card when the stream reconnects", async () => {
-    const queryClient = new QueryClient();
-    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-    await renderPage(queryClient);
+  it("delegates live member refreshes to usePartyStream once the party loads", async () => {
+    await renderPage();
     await expect.element(page.getByText("Vrax")).toBeVisible();
 
-    mockedStream.mock.lastCall?.[1]?.onReconnected?.();
+    expect(mockedStream).toHaveBeenLastCalledWith(
+      "p1",
+      expect.objectContaining({
+        enabled: true,
+        memberIds: ["c1"],
+      }),
+    );
+  });
 
-    await expect
-      .poll(() => invalidate)
-      .toHaveBeenCalledWith({
-        queryKey: ["get", "/api/characters/{id}", { params: { path: { id: "c1" } } }],
-      });
+  it("keeps the party stream disabled while the party detail is still loading", async () => {
+    detail({ data: undefined, isLoading: true });
+    await renderPage();
+
+    expect(mockedStream).toHaveBeenLastCalledWith(
+      "p1",
+      expect.objectContaining({
+        enabled: false,
+        memberIds: [],
+      }),
+    );
   });
 
   it("regenerates the invite link", async () => {
@@ -285,6 +296,15 @@ describe("PartyPage", () => {
     await userEvent.click(control.getByRole("button", { name: /misery iii$/i }));
     await userEvent.click(control.getByRole("button", { name: /set 3 \/ 7 for all scvms/i }));
     await expect.poll(() => mutate).toHaveBeenCalledWith(3);
+  });
+
+  it("never redirects a member to another player's sheet while ownership is missing", async () => {
+    detail({ data: { ...gmParty(), role: "member" } });
+    await renderPage();
+    await expect
+      .element(page.getByText(/opening your party sheet/i))
+      .toBeVisible();
+    expect(appHistory.replace).not.toHaveBeenCalled();
   });
 
   it("redirects a member to their own party-character URL", async () => {

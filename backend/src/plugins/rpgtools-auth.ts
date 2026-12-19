@@ -1,8 +1,9 @@
 import fp from 'fastify-plugin';
 import type { FastifyInstance } from 'fastify';
-import { prismaAdapter, rpgtoolsSharedAuth } from '@tackgnol/rpgtools-shared-auth';
-import prisma from '../lib/prisma.js';
-import { limitMax } from '../lib/rate-limits.js';
+import { rpgtoolsSharedAuth } from '@tackgnol/rpgtools-shared-auth';
+import { limitMax } from '../http/rate-limits.js';
+import { claimDbRepository, sharedAuthDatabase } from '../repositories/shared-auth-persistence.js';
+import { linkAnonymousAccount } from '../services/account-link-service.js';
 
 const defaultTrustedOrigins = [
   'http://localhost:5173',
@@ -38,7 +39,7 @@ export default fp(async function rpgtoolsAuthPlugin(fastify: FastifyInstance) {
       },
     },
     obrExchange: { allowAnonymousIssue: true },
-    database: prismaAdapter(prisma, { provider: 'postgresql' }),
+    database: sharedAuthDatabase,
     trustedOrigins: Array.from(
       new Set(
         [
@@ -57,30 +58,8 @@ export default fp(async function rpgtoolsAuthPlugin(fastify: FastifyInstance) {
         'http://localhost:3000/api/auth/oauth2/callback/logto'
       ),
     },
-    onLinkAccount: async ({ anonymousUser, newUser }) => {
-      await prisma.character.updateMany({
-        where: { userId: anonymousUser.user.id },
-        data: { userId: newUser.user.id },
-      });
-    },
-    db: {
-      character: {
-        findUnique: async ({ where }) =>
-          prisma.character.findFirst({
-            where: { id: where.id, userId: where.userId },
-          }),
-        update: async ({ where, data }) =>
-          prisma.character.update({
-            where: { id: where.id },
-            data,
-          }),
-      },
-      claimCode: {
-        create: (args) => prisma.claimCode.create(args),
-        findUnique: (args) => prisma.claimCode.findUnique(args),
-        delete: (args) => prisma.claimCode.delete(args),
-      },
-    },
+    onLinkAccount: linkAnonymousAccount,
+    db: claimDbRepository,
   });
 
   // Session state must never be reused by a browser, WebView or proxy: a cached

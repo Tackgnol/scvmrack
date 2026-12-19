@@ -3,6 +3,7 @@ import { trackCharacterEdited } from '@/analytics/characterAnalytics';
 import { $api, type paths } from '@/api';
 import {
   cancelCharacterFetches,
+  registerCharacterEditor,
   markCharacterListsStale,
   markCharacterStale,
   readCharacter,
@@ -94,6 +95,14 @@ export function useCharacterEditor(
     return entry;
   }, [characterId, locale]);
   const activeCharacterIdRef = useRef(characterId);
+
+  useEffect(() => {
+    const queues = statesRef.current;
+    return registerCharacterEditor(queryClient, (id) => {
+      const entry = queues.get(id);
+      return Boolean(entry && (entry.pending.length > 0 || entry.flushing));
+    });
+  }, [queryClient]);
 
   // The saved copy is reconciled from the PATCH response and never refetched: a refetch
   // races the queue and drops edits. A save only leaves the character lists stale.
@@ -477,6 +486,8 @@ export function useCharacterEditor(
       state.halted = false;
       setSaveFailed(false);
     }
+    // Cancel any in-flight detail GET immediately so a delayed response cannot overwrite this queued edit.
+    void cancelCharacterFetches(queryClient, characterId, locale);
     setPending((prev) => [...prev, patch]);
     applyLocalPatch(patch);
 

@@ -1,6 +1,6 @@
 import { useCharacter } from '@/CharacterContext/CharacterContext';
 import { useTrackedUsePips } from '@/hooks/useTrackedUsePips';
-import { isConsumableUseItem } from '@/hooks/useEquipmentSections';
+import { isConsumableUseItem } from '@/utils/equipmentSections';
 import { type EquipmentUseEntry } from '@components/uses/types';
 
 export function useConsumableSection() {

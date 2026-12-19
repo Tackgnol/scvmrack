@@ -1,25 +1,15 @@
 import { render } from 'vitest-browser-react';
-import { expect, describe, it, vi, beforeEach } from 'vitest';
+import { expect, describe, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import SummaryBar from '@/components/molecules/summary/SummaryBar';
 import BrowserTestProvider from '../../BrowserTestProvider';
-import * as CharacterContextModule from '@/CharacterContext/CharacterContext';
-
-vi.mock('@/CharacterContext/CharacterContext', () => ({
-  useCharacter: vi.fn(),
-}));
+import { useSummaryDetailState } from '@/hooks/useSummaryDetailState';
+import { useSummaryMetrics } from '@/hooks/useSummaryMetrics';
+import type { CharacterResponse } from '@/hooks/models';
 
 // AnimatedNumber uses the motion library — render as plain value in tests
 vi.mock('@/components/atoms/AnimatedNumber', () => ({
   default: ({ value }: { value: number }) => <span>{value}</span>,
-}));
-
-// SummaryDetailPopper contains a ClickAwayListener that would catch the same
-// click that opens it (event bubbles to document) and immediately call closeNow(),
-// resetting aria-expanded back to false in the same tick. Mock it out so the
-// SummaryStatButton state can be tested in isolation.
-vi.mock('@/components/molecules/summary/SummaryDetailPopper', () => ({
-  default: () => null,
 }));
 
 const baseCharacter = {
@@ -38,18 +28,17 @@ const baseCharacter = {
   drToRanged: 12,
 };
 
-describe('SummaryBar Browser', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(CharacterContextModule.useCharacter).mockReturnValue({
-      character: baseCharacter,
-    } as any);
-  });
+function TestSummary({ dodge = 10 }: { dodge?: number }) {
+  const metrics = useSummaryMetrics({ ...baseCharacter, drToDodge: dodge } as CharacterResponse);
+  const { activeDetail, togglePinnedDetail } = useSummaryDetailState();
+  return <SummaryBar summaryMetrics={metrics} activeDetail={activeDetail} onPinToggle={togglePinnedDetail} />;
+}
 
+describe('SummaryBar Browser', () => {
   it('renders all four stat labels', async () => {
     await render(
       <BrowserTestProvider>
-        <SummaryBar />
+        <TestSummary />
       </BrowserTestProvider>
     );
 
@@ -62,7 +51,7 @@ describe('SummaryBar Browser', () => {
   it('displays computed stat values from character data', async () => {
     await render(
       <BrowserTestProvider>
-        <SummaryBar />
+        <TestSummary />
       </BrowserTestProvider>
     );
 
@@ -75,7 +64,7 @@ describe('SummaryBar Browser', () => {
   it('displays encumbrance as current / max', async () => {
     await render(
       <BrowserTestProvider>
-        <SummaryBar />
+        <TestSummary />
       </BrowserTestProvider>
     );
 
@@ -89,7 +78,7 @@ describe('SummaryBar Browser', () => {
   it('opens the detail popper when a stat button is clicked', async () => {
     await render(
       <BrowserTestProvider>
-        <SummaryBar />
+        <TestSummary />
       </BrowserTestProvider>
     );
 
@@ -103,7 +92,7 @@ describe('SummaryBar Browser', () => {
   it('closes the detail popper when the same stat button is clicked again', async () => {
     await render(
       <BrowserTestProvider>
-        <SummaryBar />
+        <TestSummary />
       </BrowserTestProvider>
     );
 
@@ -121,17 +110,13 @@ describe('SummaryBar Browser', () => {
   it('marks only a changed combat target as reacting', async () => {
     const { rerender } = await render(
       <BrowserTestProvider>
-        <SummaryBar />
+        <TestSummary />
       </BrowserTestProvider>
     );
 
-    vi.mocked(CharacterContextModule.useCharacter).mockReturnValue({
-      character: { ...baseCharacter, drToDodge: 8 },
-    } as any);
-
     await rerender(
       <BrowserTestProvider>
-        <SummaryBar />
+        <TestSummary dodge={8} />
       </BrowserTestProvider>
     );
 

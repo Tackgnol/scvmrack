@@ -155,6 +155,12 @@ function openStream(options = stream.options) {
   );
 }
 
+async function reconnect() {
+  // The transport invokes onerror before retrying. Another onopen by itself is a duplicate.
+  stream.options?.onerror?.(new Error("stream dropped"));
+  await openStream(stream.options);
+}
+
 async function renderRoster() {
   const client = new QueryClient({
     defaultOptions: { queries: { staleTime: 300000, retry: false } },
@@ -178,7 +184,7 @@ for (const trigger of ["save", "reconnect"] as const) {
     if (trigger === "save") {
       send("character.updated");
     } else {
-      await openStream();
+      await reconnect();
     }
     releaseCards?.();
     await expect.element(page.getByText("2/4", { exact: true })).toBeVisible();
@@ -219,7 +225,7 @@ it("shows successive full-sheet save events live and retains the latest HP when 
   await expect.element(page.getByText("3/4", { exact: true })).toBeVisible();
   // A reopened stream must catch up even if a save happened while disconnected.
   hp = 4;
-  await openStream();
+  await reconnect();
   await expect.element(page.getByText("4/4", { exact: true })).toBeVisible();
 });
 

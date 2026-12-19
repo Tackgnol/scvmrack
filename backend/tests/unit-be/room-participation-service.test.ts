@@ -122,7 +122,7 @@ mock.module('../../src/services/party-membership.js', {
     }),
   },
 });
-mock.module('../../src/lib/get-character-full.js', {
+mock.module('../../src/services/get-character-full.js', {
   namedExports: { getCharacterFull: async () => null },
 });
 const { createRoomParticipationService } =

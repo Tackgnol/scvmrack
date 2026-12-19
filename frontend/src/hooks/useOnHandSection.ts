@@ -1,3 +1,4 @@
+import { fetchEquipmentItem } from "@/api/equipment";
 import { useCharacter } from "@/CharacterContext/CharacterContext";
 import { type EquipmentItem } from "@/hooks/models";
 import { collectKnownAmmoTypes } from "@/inventory/customItems";
@@ -64,58 +65,39 @@ export function useOnHandSection() {
     setLoadingItems((prev) => [...prev, hit]);
 
     try {
-      const baseUrl = import.meta.env.VITE_BACKEND_URL ?? "";
-      const itemUrl = new URL(
-        `${baseUrl}/api/equipment/${hit.itemType}/${hit.id}`,
-        window.location.origin,
-      );
-      if (hit.key) {
-        itemUrl.searchParams.set("key", hit.key);
-      }
+      const payload = await fetchEquipmentItem(hit);
+      const fullItem =
+        payload && typeof payload === "object"
+          ? (payload as AddEquipmentPayload)
+          : ({} as AddEquipmentPayload);
 
-      const response = await fetch(itemUrl.toString());
-      if (response.ok) {
-        const payload = await response.json();
-        const fullItem =
-          payload && typeof payload === "object"
-            ? (payload as AddEquipmentPayload)
-            : ({} as AddEquipmentPayload);
+      const isPet =
+        hit.itemType === "pet" ||
+        (Array.isArray(fullItem.tags) && fullItem.tags.includes("pet"));
 
-        const isPet =
-          hit.itemType === "pet" ||
-          (Array.isArray(fullItem.tags) && fullItem.tags.includes("pet"));
+      const actionDice = (
+        Array.isArray(fullItem.action_die) ? fullItem.action_die : []
+      ).flatMap((value: unknown) => {
+        const parsed = Number(value);
+        return Number.isFinite(parsed) && parsed > 0 ? [parsed] : [];
+      });
 
-        const actionDice = (
-          Array.isArray(fullItem.action_die) ? fullItem.action_die : []
-        ).flatMap((value: unknown) => {
-          const parsed = Number(value);
-          return Number.isFinite(parsed) && parsed > 0 ? [parsed] : [];
-        });
+      const petHp = Number(fullItem.hp);
+      const initialUses =
+        isPet && Number.isFinite(petHp) && petHp > 0
+          ? Array.from({ length: petHp }, () => true)
+          : [];
 
-        const petHp = Number(fullItem.hp);
-        const initialUses =
-          isPet && Number.isFinite(petHp) && petHp > 0
-            ? Array.from({ length: petHp }, () => true)
-            : [];
+      const isAmmo =
+        Array.isArray(fullItem.tags) && fullItem.tags.includes("ammo");
+      const ammoDefault = fullItem.default_amount ?? fullItem.ammo_start;
+      const initialAmount =
+        isAmmo && ammoDefault != null && Number.isFinite(Number(ammoDefault))
+          ? Number(ammoDefault)
+          : 1;
 
-        const isAmmo =
-          Array.isArray(fullItem.tags) && fullItem.tags.includes("ammo");
-        const ammoDefault = fullItem.default_amount ?? fullItem.ammo_start;
-        const initialAmount =
-          isAmmo && ammoDefault != null && Number.isFinite(Number(ammoDefault))
-            ? Number(ammoDefault)
-            : 1;
-
-        if (isAmmo && initialAmount > 1) {
-          for (let i = 0; i < initialAmount; i++) {
-            addEquipmentItem({
-              ...fullItem,
-              name: fullItem.name ?? hit.name,
-              dice: actionDice.length > 0 ? actionDice : fullItem.dice,
-              uses: initialUses,
-            });
-          }
-        } else {
+      if (isAmmo && initialAmount > 1) {
+        for (let i = 0; i < initialAmount; i++) {
           addEquipmentItem({
             ...fullItem,
             name: fullItem.name ?? hit.name,
@@ -123,6 +105,13 @@ export function useOnHandSection() {
             uses: initialUses,
           });
         }
+      } else {
+        addEquipmentItem({
+          ...fullItem,
+          name: fullItem.name ?? hit.name,
+          dice: actionDice.length > 0 ? actionDice : fullItem.dice,
+          uses: initialUses,
+        });
       }
     } catch {
       // Ignore failed item fetches; the pending marker is cleared below.
