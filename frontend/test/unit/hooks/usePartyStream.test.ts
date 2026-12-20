@@ -9,6 +9,7 @@ import {
 } from "@/api/characterCache";
 import { authKeys } from "@/api";
 import { obrKeys } from "@/api/obrKeys";
+import { classPoolKeys } from "@/features/classPool/classPoolKeys";
 import {
   quarantineTabSession,
   confirmTabSession,
@@ -274,27 +275,36 @@ test("character.updated invalidates that member and stores changed fields", () =
   expect(staleMemberLocales(queryClient)).toEqual(["en", "pl"]);
 });
 
-test("membership events invalidate roster and changed member detail", () => {
-  const queryClient = createQueryClientMock();
-  (useQueryClient as any).mockReturnValue(queryClient);
+test.each(["character.joined", "character.left", "character.kicked"])(
+  "%s refreshes the roster, member and only this party's localized pools",
+  (type) => {
+    const queryClient = createQueryClientMock();
+    vi.mocked(useQueryClient).mockReturnValue(queryClient);
+    const pools = [classPoolKeys.pool("party-1", "en"), classPoolKeys.pool("party-1", "pl")];
+    const otherPool = classPoolKeys.pool("party-2", "en");
+    for (const key of [...pools, otherPool]) {
+      queryClient.setQueryData(key, "cached");
+    }
 
-  renderHook(() => usePartyStream("party-1"));
+    renderHook(() => usePartyStream("party-1"));
 
-  act(() => {
-    emit("character.joined", {
-      type: "character.joined",
-      characterId: "char-1",
+    act(() => {
+      emit(type, { type, characterId: "char-1" });
     });
-  });
 
-  expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-    queryKey: partyRosterQueryKey(),
-  });
-  expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-    queryKey: partyDetailQueryKey("party-1"),
-  });
-  expect(staleMemberLocales(queryClient)).toEqual(["en", "pl"]);
-});
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: partyRosterQueryKey(),
+    });
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: partyDetailQueryKey("party-1"),
+    });
+    expect(staleMemberLocales(queryClient)).toEqual(["en", "pl"]);
+    for (const key of pools) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    }
+    expect(queryClient.getQueryState(otherPool)?.isInvalidated).toBe(false);
+  },
+);
 
 test("presence snapshot and presence events update connection state", () => {
   const queryClient = createQueryClientMock();
@@ -467,13 +477,14 @@ test("counts targeted refreshes for one character event and one reconnect withou
   expect(onChanged).toHaveBeenCalledTimes(2);
   expect(onRosterChanged).toHaveBeenCalledTimes(1);
 
-  // One reconnect after a transport drop: 1 roster + 1 detail + 1 per unique member (char-1, char-2).
+  // Reconnect also catches up on missed membership changes in the class pool.
   invalidateSpy.mockClear();
   act(() => calls[0].options.onerror(new Error("network drop")));
   await act(async () => {
     await calls[0].options.onopen(okResponse);
   });
-  expect(invalidateSpy).toHaveBeenCalledTimes(4);
+  expect(invalidateSpy).toHaveBeenCalledTimes(5);
+  expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["party", "party-1", "class-pool"] });
   expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: partyRosterQueryKey() });
   expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: partyDetailQueryKey("party-1") });
   expect(invalidateSpy).toHaveBeenCalledWith({

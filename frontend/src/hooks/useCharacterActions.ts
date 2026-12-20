@@ -1,6 +1,7 @@
 import { type MutableRefObject } from 'react';
 import { trackEvent } from '@/analytics/googleAnalytics';
 import { partyKeys, replacePartyMember } from '@/api/party';
+import { refreshPartyClassPool } from '@/features/classPool/refreshClassPools';
 import {
   getUserFacingApiErrorMessage,
   isApiNotFound,
@@ -223,6 +224,7 @@ export function useCharacterActions({
       oldCharacterId,
       newCharacterId,
     });
+    void refreshPartyClassPool(queryClient, activePartyId);
     await queryClient.invalidateQueries({
       queryKey: partyKeys.detail(activePartyId),
     });

@@ -13,6 +13,7 @@ import {
 import { authKeys } from "@/api";
 import { markCharacterRemoteUpdate } from "@/api/characterCache";
 import { partyKeys, type PartyDetail } from "@/api/party";
+import { refreshPartyClassPool } from "@/features/classPool/refreshClassPools";
 import type { AuthSession } from "@/auth";
 import { embeddedSessionHeaders } from "@/utils/embed";
 import {
@@ -252,6 +253,7 @@ export function usePartyStream(
     const handleRosterEvent = (data: string) => {
       const characterId = characterIdFrom(data);
       invalidateRoster();
+      void refreshPartyClassPool(queryClient, partyId);
       if (characterId) {
         invalidateMember(characterId);
       }
@@ -319,6 +321,7 @@ export function usePartyStream(
           setStatus("open");
           invalidateRoster();
           if (isReconnect) {
+            void refreshPartyClassPool(queryClient, partyId);
             refreshReconnectedMembers();
             onReconnectedRef.current?.();
           }
