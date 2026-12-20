@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import BrowserTestProvider from '../BrowserTestProvider';
 import { ClassPoolPanel } from '@/components/organisms/class-pool/ClassPoolPanel/ClassPoolPanel';
+import { useKickPartyMember } from '@/hooks/usePartyRepository';
+import { kickPartyMember } from '@/api/party';
 import {
   getClassPool,
   setPoolClass,
@@ -28,6 +30,10 @@ vi.mock('@tanstack/react-router', () => ({
       {children}
     </a>
   ),
+}));
+vi.mock('@/api/party', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/party')>()),
+  kickPartyMember: vi.fn(),
 }));
 vi.mock('@/api/classPool', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/classPool')>()),
@@ -68,11 +74,17 @@ const baseView = (): ClassPoolView => ({
   removed: [],
 });
 
-function renderPanel() {
+function KickLastMember() {
+  const kick = useKickPartyMember('p1');
+  return <button onClick={() => kick.mutate('last-member')}>Kick</button>;
+}
+
+function renderPanel(actions?: ReactNode) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <BrowserTestProvider>
+        {actions}
         <ClassPoolPanel partyId="p1" />
       </BrowserTestProvider>
     </QueryClientProvider>
@@ -99,6 +111,23 @@ describe('ClassPoolPanel', () => {
       .toHaveAccessibleName(/1 of 2 on/);
     // Zine starts collapsed
     await expect.element(page.getByText('Ossuary Knight')).not.toBeInTheDocument();
+  });
+
+  it('clears the last player count after a successful kick without a reload or stream event', async () => {
+    const before = baseView();
+    before.classes[0].playingHere = 1;
+    const after = baseView();
+    after.classes[0].playingHere = 0;
+    vi.mocked(getClassPool).mockResolvedValueOnce(before).mockResolvedValue(after);
+    vi.mocked(kickPartyMember).mockResolvedValue(undefined);
+    renderPanel(<KickLastMember />);
+
+    const count = page.getByText('1 scvm plays it here');
+    await expect.element(count).toBeVisible();
+    await userEvent.click(page.getByRole('button', { name: 'Kick' }));
+    await expect.poll(() => kickPartyMember).toHaveBeenCalledWith({ partyId: 'p1', characterId: 'last-member' });
+    await expect.element(count).not.toBeInTheDocument();
+    await expect.element(page.getByRole('switch', { name: 'Fanged Deserter in the pool' })).toBeChecked();
   });
 
   it('saves a switch at once and announces it', async () => {

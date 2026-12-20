@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type { QueryClient } from '@tanstack/react-query';
 import { useCharacterActions } from '@/hooks/useCharacterActions';
 import { partyKeys, replacePartyMember } from '@/api/party';
+import { classPoolKeys } from '@/features/classPool/classPoolKeys';
 import { trackEvent } from '@/analytics/googleAnalytics';
 
 vi.mock('@/api/party', () => ({
@@ -158,6 +159,8 @@ test('party killAndReplace transfers seat and refreshes detail before selecting,
   h.invalidateQueries.mockImplementation(async ({ queryKey }: { queryKey: readonly unknown[] }) => {
     if (queryKey[1] === '/api/parties/{id}') {
       order.push('invalidateDetail');
+    } else if (classPoolKeys.isPool(queryKey)) {
+      order.push('invalidateClassPool');
     } else {
       order.push('invalidateRoster');
     }
@@ -180,8 +183,10 @@ test('party killAndReplace transfers seat and refreshes detail before selecting,
   expect(h.setCharacterId).toHaveBeenCalledTimes(1);
   expect(h.setCharacterId).toHaveBeenCalledWith('char-new');
   expect(onSuccess).toHaveBeenCalledWith('char-new');
+  expect(h.invalidateQueries).toHaveBeenCalledWith({ queryKey: classPoolKeys.forParty('party-1') });
   expect(order).toEqual([
     'replacePartyMember',
+    'invalidateClassPool',
     'invalidateDetail',
     'invalidateRoster',
     'setCharacterId',

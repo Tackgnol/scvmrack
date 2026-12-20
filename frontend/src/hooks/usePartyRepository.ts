@@ -16,7 +16,8 @@ import {
   type PartyDetail,
   type PromoteObrRoomInput,
 } from '@/api/party';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refreshPartyClassPool } from '@/features/classPool/refreshClassPools';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 // Configured max warband size (PARTY_MAX_MEMBERS) from the backend — a single
 // constant, so cache it indefinitely.
@@ -152,14 +153,17 @@ export function useRegeneratePartyLink(partyId: string) {
   });
 }
 
+function refreshMembership(queryClient: QueryClient, partyId: string) {
+  void queryClient.invalidateQueries({ queryKey: partyKeys.detail(partyId) });
+  void queryClient.invalidateQueries({ queryKey: partyKeys.roster() });
+  void refreshPartyClassPool(queryClient, partyId);
+}
+
 export function useKickPartyMember(partyId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (characterId: string) => kickPartyMember({ partyId, characterId }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: partyKeys.detail(partyId) });
-      void queryClient.invalidateQueries({ queryKey: partyKeys.roster() });
-    },
+    onSuccess: () => refreshMembership(queryClient, partyId),
   });
 }
 
@@ -168,8 +172,7 @@ export function useLeaveParty() {
   return useMutation({
     mutationFn: leaveParty,
     onSuccess: (_result, variables) => {
-      void queryClient.invalidateQueries({ queryKey: partyKeys.detail(variables.partyId) });
-      void queryClient.invalidateQueries({ queryKey: partyKeys.roster() });
+      refreshMembership(queryClient, variables.partyId);
       void queryClient.invalidateQueries({ queryKey: partyKeys.joinCharacters() });
     },
   });
@@ -179,9 +182,6 @@ export function useJoinParty() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: joinParty,
-    onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: partyKeys.detail(result.partyId) });
-      void queryClient.invalidateQueries({ queryKey: partyKeys.roster() });
-    },
+    onSuccess: (result) => refreshMembership(queryClient, result.partyId),
   });
 }
