@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n, { loadLanguage } from '@/i18n';
 import { fetchClasses } from "@/api/draft";
 import { ObrRollPicker } from "@/components/obr/ObrRollPicker/ObrRollPicker";
@@ -74,6 +74,33 @@ describe("Owlbear room class selection", () => {
     await expect.element(page.getByRole('button', { name: 'Ash Cartographer Carries the Cinder Map.' })).toBeVisible();
     await expect.element(page.getByRole('button', { name: i18n.t('create.randomClass'), exact: true })).toBeVisible();
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  });
+
+  it("ignores the opener's second click on the backdrop but lets a new click dismiss the picker", async () => {
+    const onClose = vi.fn();
+    vi.mocked(fetchClasses).mockReturnValueOnce(new Promise(() => {}));
+    await render(picker({ onClose }));
+    await expect.element(page.getByRole("progressbar")).toBeVisible();
+    const backdrop = document.querySelector(".MuiBackdrop-root");
+    assert.isNotNull(backdrop);
+    backdrop.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+    expect(onClose).not.toHaveBeenCalled();
+    backdrop.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a single click on a choice still mounted while the picker closes", async () => {
+    const client = new QueryClient();
+    const onChoose = vi.fn();
+    const view = await render(picker({ onChoose }, client));
+    const random = page.getByRole("button", { name: "Random", exact: true });
+    await expect.element(random).toBeVisible();
+    const button = random.element();
+
+    await view.rerender(picker({ open: false, onChoose }, client));
+    expect(button.isConnected).toBe(true);
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(onChoose).not.toHaveBeenCalled();
   });
 
   it("keeps Random distinct from an explicit Classless roll", async () => {
