@@ -29,6 +29,12 @@ export function ObrRollPicker({
     <Popover
       open={open}
       onClose={onClose}
+      onClickCapture={(event) => {
+        // A second click can land on the newly opened backdrop or on a choice during exit.
+        if (event.detail > 1 || !open) {
+          event.stopPropagation();
+        }
+      }}
       anchorReference="anchorPosition"
       anchorPosition={{ top: 24, left: window.innerWidth / 2 }}
       transformOrigin={{ vertical: "top", horizontal: "center" }}

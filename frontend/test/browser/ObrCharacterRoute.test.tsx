@@ -276,21 +276,11 @@ vi.mock("@/components/organisms/CharacterSheet", () => ({
   CharacterSheet: () => <div>Player sheet</div>,
 }));
 
-vi.mock("@/components/obr/ObrRollPicker/ObrRollPicker", () => ({
-  ObrRollPicker: ({
-    open,
-    onChoose,
-  }: {
-    open: boolean;
-    onChoose: (classId: number | null, classless?: boolean) => void;
-  }) =>
-    open ? (
-      <>
-        <button onClick={() => onChoose(null)}>Random</button>
-        <button onClick={() => onChoose(7)}>Class 7</button>
-        <button onClick={() => onChoose(null, true)}>Classless Scvm</button>
-      </>
-    ) : null,
+vi.mock("@/obr/useRoomClasses", () => ({
+  useRoomClasses: () => ({
+    data: { classes: [{ id: 7, name: "Class 7" }], classlessEnabled: true },
+    isError: false,
+  }),
 }));
 vi.mock("@owlbear-rodeo/sdk", () => ({
   default: {
@@ -704,6 +694,27 @@ describe("ObrCharacterRoute", () => {
     await expect.element(page.getByText("Login")).toBeVisible();
     expect(routeMocks.useCharacter).toHaveBeenCalled();
     expect(routeMocks.useObrSession).toHaveBeenCalled();
+  });
+
+  it.each([
+    { choice: "Random", classId: null },
+    { choice: "Class 7", classId: 7 },
+  ])("keeps the picker open on a double click and rolls once for $choice", async ({ choice, classId }) => {
+    routeMocks.role = "PLAYER";
+    await page.viewport(420, 600);
+    try {
+      await renderRoute();
+      await userEvent.dblClick(page.getByRole("button", { name: "Roll a scvm" }));
+      const option = page.getByRole("button", { name: choice });
+      await expect.element(option).toBeVisible();
+      expect(routeMocks.generateNew).not.toHaveBeenCalled();
+      await userEvent.dblClick(option);
+      await expect.element(option).not.toBeInTheDocument();
+      expect(routeMocks.generateNew).toHaveBeenCalledTimes(1);
+      expect(routeMocks.generateNew).toHaveBeenCalledWith(classId, expect.anything());
+    } finally {
+      await page.viewport(1280, 720);
+    }
   });
 
   it("rolls through the room-scoped picker", async () => {
