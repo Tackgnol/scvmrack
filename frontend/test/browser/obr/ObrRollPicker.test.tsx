@@ -89,6 +89,20 @@ describe("Owlbear room class selection", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("ignores a single click on a choice still mounted while the picker closes", async () => {
+    const client = new QueryClient();
+    const onChoose = vi.fn();
+    const view = await render(picker({ onChoose }, client));
+    const random = page.getByRole("button", { name: "Random", exact: true });
+    await expect.element(random).toBeVisible();
+    const button = random.element();
+
+    await view.rerender(picker({ open: false, onChoose }, client));
+    expect(button.isConnected).toBe(true);
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
   it("keeps Random distinct from an explicit Classless roll", async () => {
     const chosen = vi.fn();
     render(picker({ onChoose: chosen }));
