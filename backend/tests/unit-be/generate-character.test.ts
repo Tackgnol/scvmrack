@@ -160,6 +160,8 @@ function baseFixture(): Fixture {
       { id: 8, key: 'scroll.unclean.one', tags: ['scroll', 'unclean'] },
       { id: 9, key: 'scroll.unclean.two', tags: ['scroll', 'unclean'] },
       { id: 10, key: 'scroll.sacred.one', tags: ['scroll', 'sacred'] },
+      { id: 11, key: 'equipment.waterskin', tags: ['camping', 'consumable'] },
+      { id: 12, key: 'equipment.dried-food', tags: ['food', 'consumable'] },
     ],
     pets: [],
     habits: [{ key: 'habit.one' }, { key: 'habit.two' }],
@@ -279,6 +281,7 @@ test('generateCharacter stores the payload produced by a scripted roller', async
     { notation: '1d6', total: 6 },
     { notation: '1d2', total: 2 },
     { notation: '1d2', total: 1 },
+    { notation: '1d4', total: 2 },
     { notation: '1d6', total: 3 },
     { notation: '1d12', total: 2 },
     { notation: '1d12', total: 1 },
@@ -308,6 +311,7 @@ test('generateCharacter stores the payload produced by a scripted roller', async
     '1d6',
     '1d2',
     '1d2',
+    '1d4',
     '1d6',
     '1d12',
     '1d12',
@@ -348,6 +352,14 @@ test('generateCharacter stores the payload produced by a scripted roller', async
     trait2: 'trait.three',
     abilities: [{ key: 'abilities.fixed' }, { key: 'abilities.random-lockpicks' }],
     equipment: [
+      {
+        key: 'equipment.waterskin',
+        tags: ['camping', 'consumable'],
+        uses: [false, false, false, false],
+        hydrated: true,
+      },
+      { key: 'equipment.dried-food', tags: ['food', 'consumable'], hydrated: true },
+      { key: 'equipment.dried-food', tags: ['food', 'consumable'], hydrated: true },
       { key: 'equipment.backpack', tags: ['carry'], hydrated: true },
       { key: 'equipment.torches', tags: ['light'], hydrated: true },
       { key: 'equipment.torches', tags: ['light'], hydrated: true },
@@ -401,6 +413,7 @@ test('generateCharacter lets rolled scrolls reduce starting weapon and armor dic
     { notation: '1d2', total: 1 },
     { notation: '1d6', total: 1 },
     { notation: '1d1', total: 1 },
+    { notation: '1d4', total: 1 },
     { notation: '1d6', total: 1 },
     { notation: '1d12', total: 5 },
     { notation: '1d2', total: 2 },
@@ -422,6 +435,7 @@ test('generateCharacter lets rolled scrolls reduce starting weapon and armor dic
     '1d2',
     '1d6',
     '1d1',
+    '1d4',
     '1d6',
     '1d12',
     '1d2',
@@ -437,6 +451,13 @@ test('generateCharacter lets rolled scrolls reduce starting weapon and armor dic
   assert.deepEqual(created.equippedWeapons, [{ key: 'weapons.crossbow' }]);
   assert.deepEqual(created.equippedArmor, { key: 'armor.light' });
   assert.deepEqual(created.equipment, [
+    {
+      key: 'equipment.waterskin',
+      tags: ['camping', 'consumable'],
+      uses: [false, false, false, false],
+      hydrated: true,
+    },
+    { key: 'equipment.dried-food', tags: ['food', 'consumable'], hydrated: true },
     { key: 'scroll.unclean.two', tags: ['scroll', 'unclean'], hydrated: true },
     { key: 'equipment.tent', tags: ['shelter'], hydrated: true },
   ]);
@@ -476,7 +497,7 @@ test('generateCharacter can pick a random class and grant a pet from a random ab
   ];
   next.equipment = [
     ...next.equipment,
-    { id: 11, key: 'equipment.rope', tags: ['tool'] },
+    { id: 13, key: 'equipment.rope', tags: ['tool'] },
   ];
   next.pets = [{ key: 'pets.hawk', tags: ['pet', 'companion'] }];
   next.habits = [];
@@ -496,6 +517,7 @@ test('generateCharacter can pick a random class and grant a pet from a random ab
     { notation: '1d6', total: 3 },
     { notation: '1d1', total: 1 },
     { notation: '1d1', total: 1 },
+    { notation: '1d4', total: 3 },
     { notation: '1d6', total: 1 },
     { notation: '1d12', total: 1 },
     { notation: '1d12', total: 12 },
@@ -514,11 +536,28 @@ test('generateCharacter can pick a random class and grant a pet from a random ab
   assert.deepEqual(created.abilities, [{ key: 'abilities.random-hawk' }]);
   assert.deepEqual(created.equippedWeapons, [{ key: 'weapons.club' }]);
   assert.deepEqual(created.equipment, [
+    {
+      key: 'equipment.waterskin',
+      tags: ['camping', 'consumable'],
+      uses: [false, false, false, false],
+      hydrated: true,
+    },
+    { key: 'equipment.dried-food', tags: ['food', 'consumable'], hydrated: true },
+    { key: 'equipment.dried-food', tags: ['food', 'consumable'], hydrated: true },
+    { key: 'equipment.dried-food', tags: ['food', 'consumable'], hydrated: true },
     { key: 'equipment.rope', tags: ['tool'], hydrated: true },
     { key: 'equipment.tent', tags: ['shelter'], hydrated: true },
     { key: 'pets.hawk', tags: ['pet', 'companion'], hydrated: true },
   ]);
   assert.deepEqual(hydrateCalls[0].items, [
+    {
+      key: 'equipment.waterskin',
+      tags: ['camping', 'consumable'],
+      uses: [false, false, false, false],
+    },
+    { key: 'equipment.dried-food', tags: ['food', 'consumable'] },
+    { key: 'equipment.dried-food', tags: ['food', 'consumable'] },
+    { key: 'equipment.dried-food', tags: ['food', 'consumable'] },
     { key: 'equipment.rope', tags: ['tool'] },
     { key: 'equipment.tent', tags: ['shelter'] },
     { key: 'pets.hawk', tags: ['pet', 'companion'] },
@@ -645,6 +684,7 @@ test('buildCharacterData(null) exposes classless min/max stats and applies two s
   ]);
   const nameRoller = new ScriptedRoller([{ notation: '1d1', total: 1 }]);
   const gearRoller = new ScriptedRoller([
+    { notation: '1d4', total: 4 },
     { notation: '1d6', total: 1 },
     { notation: '1d12', total: 1 },
     { notation: '1d12', total: 5 },

@@ -76,7 +76,7 @@ export default function ItemStatChips({ item }: ItemStatChipsProps) {
     if (item.amount && item.amount > 0) {
       chips.push({ key: 'amount', label: `×${item.amount}` });
     }
-  } else if (isConsumable && Array.isArray(item.uses)) {
+  } else if (isConsumable && Array.isArray(item.uses) && item.uses.length > 0) {
     const total = item.uses.length;
     const remaining = item.uses.filter((u) => !u).length;
     chips.push({
