@@ -87,4 +87,34 @@ describe('ItemStatChips', () => {
     await expect.element(page.getByText('After')).toBeVisible();
     await expect.element(page.getByText('Plain Thing')).not.toBeInTheDocument();
   });
+
+  it('omits uses chip for consumables with an empty uses array and shows 0/4 when depleted', async () => {
+    await render(
+      <BrowserTestProvider>
+        <>
+          <ItemStatChips
+            item={{
+              name: 'Dried Food',
+              tags: ['food', 'consumable'],
+              uses: [],
+              value: 1,
+            } as any}
+          />
+          <ItemStatChips
+            item={{
+              name: 'Waterskin',
+              tags: ['camping', 'consumable'],
+              uses: [true, true, true, true],
+              value: 4,
+            } as any}
+          />
+        </>
+      </BrowserTestProvider>
+    );
+
+    await expect.element(page.getByText('1s')).toBeVisible();
+    await expect.element(page.getByText('0 / 0 uses')).not.toBeInTheDocument();
+    await expect.element(page.getByText('0 / 4 uses')).toBeVisible();
+    await expect.element(page.getByText('4s')).toBeVisible();
+  });
 });

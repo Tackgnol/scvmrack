@@ -257,3 +257,99 @@ test('useOnHandSection clears loading state when item fetch throws', async () =>
   expect(addEquipmentItem).not.toHaveBeenCalled();
   expect(result.current.loadingItems).toEqual([]);
 });
+
+test('useOnHandSection initializes waterskin with 4 unused pips immediately on add', async () => {
+  const addEquipmentItem = vi.fn();
+  fetchMock.mockResolvedValue(Response.json({
+    id: 39,
+    key: 'equipment.waterskin',
+    tags: ['camping', 'consumable'],
+    value: 4,
+    defaultAmount: 4,
+  }));
+
+  const wrapperState = createCharacterTestWrapper({
+    character: { presence: 10, equipment: [] },
+    addEquipmentItem,
+  });
+
+  const { result } = renderHook(() => useOnHandSection(), {
+    wrapper: wrapperState.wrapper,
+  });
+
+  await act(async () => {
+    await result.current.handleAddItem({
+      itemType: 'equipment',
+      id: 39,
+      key: 'equipment.waterskin',
+      name: 'Waterskin',
+      tags: ['camping', 'consumable'],
+    });
+  });
+
+  expect(addEquipmentItem).toHaveBeenCalledWith(
+    expect.objectContaining({
+      key: 'equipment.waterskin',
+      name: 'Waterskin',
+      uses: [false, false, false, false],
+    }),
+  );
+});
+
+test('useOnHandSection scales presence-based consumables and leaves dried food without pips', async () => {
+  const addEquipmentItem = vi.fn();
+  fetchMock
+    .mockResolvedValueOnce(Response.json({
+      id: 14,
+      key: 'equipment.medicine-chest',
+      tags: ['tool', 'consumable'],
+      defaultAmount: 4,
+    }))
+    .mockResolvedValueOnce(Response.json({
+      id: 26,
+      key: 'equipment.dried-food',
+      tags: ['food', 'consumable'],
+      defaultAmount: null,
+    }));
+
+  const wrapperState = createCharacterTestWrapper({
+    character: { presence: 14, equipment: [] },
+    addEquipmentItem,
+  });
+
+  const { result } = renderHook(() => useOnHandSection(), {
+    wrapper: wrapperState.wrapper,
+  });
+
+  await act(async () => {
+    await result.current.handleAddItem({
+      itemType: 'equipment',
+      id: 14,
+      key: 'equipment.medicine-chest',
+      name: 'Medicine Chest',
+      tags: ['tool', 'consumable'],
+    });
+    await result.current.handleAddItem({
+      itemType: 'equipment',
+      id: 26,
+      key: 'equipment.dried-food',
+      name: 'Dried Food',
+      tags: ['food', 'consumable'],
+    });
+  });
+
+  expect(addEquipmentItem).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({
+      key: 'equipment.medicine-chest',
+      uses: [false, false, false, false, false],
+    }),
+  );
+  expect(addEquipmentItem).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({
+      key: 'equipment.dried-food',
+      uses: [],
+    }),
+  );
+});

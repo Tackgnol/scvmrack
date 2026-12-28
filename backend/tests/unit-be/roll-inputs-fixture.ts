@@ -34,6 +34,8 @@ export function baseTables(): RollTables {
       { key: 'scroll.unclean.one', tags: ['scroll', 'unclean'], defaultAmount: null, classId: null },
       { key: 'scroll.unclean.two', tags: ['scroll', 'unclean'], defaultAmount: null, classId: null },
       { key: 'scroll.sacred.one', tags: ['scroll', 'sacred'], defaultAmount: null, classId: null },
+      { key: 'equipment.waterskin', tags: ['camping', 'consumable'], defaultAmount: 4, classId: null },
+      { key: 'equipment.dried-food', tags: ['food', 'consumable'], defaultAmount: null, classId: null },
     ],
     pets: [],
     habits: ['habit.one', 'habit.two'],
