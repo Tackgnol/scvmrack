@@ -274,6 +274,21 @@ function buildBooleanUses(count: number): boolean[] {
   return count <= 0 ? [] : Array(count).fill(false);
 }
 
+/**
+ * Every scvm starts with a waterskin (4 days of water) and d4 days of food
+ * (MÖRK BORG Bare Bones Edition, p. 21).
+ */
+async function rollStartingProvisions(
+  roller: Roller,
+  catalog: CatalogCache,
+): Promise<PoolItem[]> {
+  const foodDays = await rollDie(4, roller);
+  return [
+    buildPoolItem('equipment.waterskin', catalog, { uses: buildBooleanUses(4) }),
+    ...Array.from({ length: foodDays }, () => buildPoolItem('equipment.dried-food', catalog)),
+  ];
+}
+
 async function rollStartingCarryItem(roller: Roller, catalog: CatalogCache): Promise<PoolItem[]> {
   const roll = await rollDie(6, roller);
   const keys: Partial<Record<number, string>> = {
@@ -456,11 +471,12 @@ async function buildItemPool(
   equips: EquipRow[],
   grantedItems: PoolItem[],
 ): Promise<PoolItem[]> {
+  const provisions = await rollStartingProvisions(roller, catalog);
   const carry = await rollStartingCarryItem(roller, catalog);
   const tableOne = await rollStartingItemTableOne(presence, roller, catalog, equips);
   const tableTwo = await rollStartingItemTableTwo(roller, catalog, equips);
 
-  const basePool = [...carry, ...tableOne, ...tableTwo];
+  const basePool = [...provisions, ...carry, ...tableOne, ...tableTwo];
 
   const hasScroll = basePool.some(item => item.key.startsWith('scroll.'));
   const effectiveWeaponDie = hasScroll ? Math.min(weaponDie, 6) : weaponDie;

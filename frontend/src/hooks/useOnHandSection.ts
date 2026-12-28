@@ -1,14 +1,17 @@
 import { useCharacter } from "@/CharacterContext/CharacterContext";
 import { type EquipmentItem } from "@/hooks/models";
+import { resolveCatalogInitialUses } from "@/inventory/catalogInitialUses";
 import { collectKnownAmmoTypes } from "@/inventory/customItems";
 import { type ItemSearchHit } from "@/hooks/useEquipmentSearch";
 import { type AggregatedItem, aggregateItems } from "@/utils/aggregateItems";
 import { useState } from "react";
 
 type AddEquipmentPayload = EquipmentItem & {
+  actionDie?: unknown;
   action_die?: unknown;
   hp?: unknown;
-  default_amount?: number;
+  defaultAmount?: number | null;
+  default_amount?: number | null;
   ammo_start?: number;
 };
 
@@ -81,26 +84,32 @@ export function useOnHandSection() {
             ? (payload as AddEquipmentPayload)
             : ({} as AddEquipmentPayload);
 
-        const isPet =
-          hit.itemType === "pet" ||
-          (Array.isArray(fullItem.tags) && fullItem.tags.includes("pet"));
-
+        const rawActionDie = fullItem.actionDie ?? fullItem.action_die;
         const actionDice = (
-          Array.isArray(fullItem.action_die) ? fullItem.action_die : []
+          Array.isArray(rawActionDie) ? rawActionDie : []
         ).flatMap((value: unknown) => {
           const parsed = Number(value);
           return Number.isFinite(parsed) && parsed > 0 ? [parsed] : [];
         });
 
-        const petHp = Number(fullItem.hp);
-        const initialUses =
-          isPet && Number.isFinite(petHp) && petHp > 0
-            ? Array.from({ length: petHp }, () => true)
-            : [];
+        const initialUses = resolveCatalogInitialUses(
+          {
+            itemType: hit.itemType,
+            key: fullItem.key ?? hit.key,
+            tags: fullItem.tags,
+            hp: fullItem.hp,
+            defaultAmount: fullItem.defaultAmount,
+            default_amount: fullItem.default_amount,
+          },
+          character?.presence,
+        );
 
         const isAmmo =
           Array.isArray(fullItem.tags) && fullItem.tags.includes("ammo");
-        const ammoDefault = fullItem.default_amount ?? fullItem.ammo_start;
+        const ammoDefault =
+          fullItem.defaultAmount ??
+          fullItem.default_amount ??
+          fullItem.ammo_start;
         const initialAmount =
           isAmmo && ammoDefault != null && Number.isFinite(Number(ammoDefault))
             ? Number(ammoDefault)
