@@ -80,6 +80,7 @@ test('a quick roll takes every section from one scripted roller, in section orde
     { notation: '1d6', total: 6 },
     { notation: '1d2', total: 2 },
     { notation: '1d2', total: 1 },
+    { notation: '1d4', total: 2 },
     { notation: '1d6', total: 3 },
     { notation: '1d12', total: 2 },
     { notation: '1d12', total: 1 },
@@ -108,6 +109,7 @@ test('a quick roll takes every section from one scripted roller, in section orde
     '1d6',
     '1d2',
     '1d2',
+    '1d4',
     '1d6',
     '1d12',
     '1d12',
@@ -142,6 +144,9 @@ test('a quick roll takes every section from one scripted roller, in section orde
     trait2: 'trait.three',
     abilities: [{ key: 'abilities.fixed' }, { key: 'abilities.random-lockpicks' }],
     equipment: [
+      { key: 'equipment.waterskin', tags: ['camping', 'consumable'], uses: [false, false, false, false] },
+      { key: 'equipment.dried-food', tags: ['food', 'consumable'] },
+      { key: 'equipment.dried-food', tags: ['food', 'consumable'] },
       { key: 'equipment.backpack', tags: ['carry'] },
       { key: 'equipment.torches', tags: ['light'] },
       { key: 'equipment.torches', tags: ['light'] },
@@ -191,6 +196,7 @@ test('gear hydration rolls on the gear roller after the item pool, using the rol
     { notation: '1d8', total: 4 },
   ]);
   const gear = new ScriptedRoller([
+    { notation: '1d4', total: 1 },
     { notation: '1d6', total: 1 },
     { notation: '1d12', total: 6 },
     { notation: '1d12', total: 12 },
@@ -205,6 +211,8 @@ test('gear hydration rolls on the gear roller after the item pool, using the rol
   gear.assertComplete();
   assert.equal(data.presence, 16);
   assert.deepEqual(data.equipment, [
+    { key: 'equipment.waterskin', tags: ['camping', 'consumable'], uses: [false, false, false, false] },
+    { key: 'equipment.dried-food', tags: ['food', 'consumable'] },
     { key: 'equipment.sharp-needle', tags: [] },
     { key: 'equipment.tent', tags: ['shelter'] },
     { key: 'equipment.violet-poison', tags: ['consumable'], uses: [false, false, false, false] },
@@ -280,6 +288,7 @@ test('a quick roll lets rolled scrolls reduce starting weapon and armor dice', a
     { notation: '1d2', total: 1 },
     { notation: '1d6', total: 1 },
     { notation: '1d1', total: 1 },
+    { notation: '1d4', total: 1 },
     { notation: '1d6', total: 1 },
     { notation: '1d12', total: 5 },
     { notation: '1d2', total: 2 },
@@ -301,6 +310,7 @@ test('a quick roll lets rolled scrolls reduce starting weapon and armor dice', a
     '1d2',
     '1d6',
     '1d1',
+    '1d4',
     '1d6',
     '1d12',
     '1d2',
@@ -315,6 +325,8 @@ test('a quick roll lets rolled scrolls reduce starting weapon and armor dice', a
   assert.deepEqual(data.equippedWeapons, [{ key: 'weapons.crossbow' }]);
   assert.deepEqual(data.equippedArmor, { key: 'armor.light' });
   assert.deepEqual(data.equipment, [
+    { key: 'equipment.waterskin', tags: ['camping', 'consumable'], uses: [false, false, false, false] },
+    { key: 'equipment.dried-food', tags: ['food', 'consumable'] },
     { key: 'scroll.unclean.two', tags: ['scroll', 'unclean'], uses: [false, false, false, false] },
     { key: 'equipment.tent', tags: ['shelter'] },
   ]);
@@ -355,6 +367,7 @@ test('a quick roll grants a pet from a random ability', async () => {
     { notation: '1d6', total: 3 },
     { notation: '1d1', total: 1 },
     { notation: '1d1', total: 1 },
+    { notation: '1d4', total: 3 },
     { notation: '1d6', total: 1 },
     { notation: '1d12', total: 1 },
     { notation: '1d12', total: 12 },
@@ -372,6 +385,10 @@ test('a quick roll grants a pet from a random ability', async () => {
   assert.deepEqual(data.abilities, [{ key: 'abilities.random-hawk' }]);
   assert.deepEqual(data.equippedWeapons, [{ key: 'weapons.club' }]);
   assert.deepEqual(data.equipment, [
+    { key: 'equipment.waterskin', tags: ['camping', 'consumable'], uses: [false, false, false, false] },
+    { key: 'equipment.dried-food', tags: ['food', 'consumable'] },
+    { key: 'equipment.dried-food', tags: ['food', 'consumable'] },
+    { key: 'equipment.dried-food', tags: ['food', 'consumable'] },
     { key: 'equipment.rope', tags: ['tool'] },
     { key: 'equipment.tent', tags: ['shelter'] },
     { key: 'pets.hawk', tags: ['pet', 'companion'], uses: [true, true] },
@@ -596,6 +613,7 @@ test('a classless roll exposes min/max stats and applies two selected max rolls'
   ]);
   const nameRoller = new ScriptedRoller([{ notation: '1d1', total: 1 }]);
   const gearRoller = new ScriptedRoller([
+    { notation: '1d4', total: 4 },
     { notation: '1d6', total: 1 },
     { notation: '1d12', total: 1 },
     { notation: '1d12', total: 5 },
